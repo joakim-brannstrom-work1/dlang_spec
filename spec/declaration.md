@@ -1,220 +1,889 @@
 # Declarations
 
-D supports several kinds of declarations:
+## Grammar
 
-- **Function declarations** (`FuncDeclaration`)
-- **Variable declarations** (`VarDeclarations`)
-- **Alias declarations** (`AliasDeclaration`, `AliasAssign`)
-- **Aggregate declarations** (classes, interfaces, structs, unions)
-- **Enum declarations** (`EnumDeclaration`)
-- **Import declarations** (`ImportDeclaration`)
-- **Template declarations** (`TemplateDeclaration`, `TemplateMixin`)
-- **Static assertions** (`StaticAssert`)
-- **Conditional declarations** (`ConditionalDeclaration`)
-- **Static foreach declarations** (`StaticForeachDeclaration`)
+*Declaration* can be used inside a function body for a
+[*DeclarationStatement*](../spec/statement.html#DeclarationStatement),
+as well as outside a function as it is included in
+[*DeclDef*](../spec/module.html#DeclDef).
 
-## Variable Declarations
-
-```d
-int x;
-int* p;
-int[] arr;
-int[3] staticArr;
+``` bnf
+Declaration:
+    FuncDeclaration
+    VarDeclarations
+    AliasDeclaration
+    AliasAssign
+    AggregateDeclaration
+    EnumDeclaration
+    ImportDeclaration
+    ConditionalDeclaration
+    StaticForeachDeclaration
+    StaticAssert
+    TemplateDeclaration
+    TemplateMixinDeclaration
+    TemplateMixin
 ```
 
-### Declaration Syntax
+### Aggregates
 
-D uses right-to-left reading for declarations (like C's "declaration mirrors use" principle):
-
-```d
-int x;           // x is an int
-int* x;          // x is a pointer to int
-int** x;         // x is a pointer to a pointer to int
-int[] x;         // x is a dynamic array of ints
-int*[] x;        // x is an array of pointers to int
-int[]* x;        // x is a pointer to an array of ints
-int[3] x;        // x is a static array of 3 ints
-int[3][5] x;     // x is a static array of 5 arrays of 3 ints
+``` bnf
+AggregateDeclaration:
+    ClassDeclaration
+    InterfaceDeclaration
+    StructDeclaration
+    UnionDeclaration
 ```
 
-### Multiple Declarations
+### Variable Declarations
 
-All symbols in a multi-declaration must have the same type (unlike C):
+``` bnf
+VarDeclarations:
+    StorageClassesopt BasicType TypeSuffixesopt IdentifierInitializers ;
+    AutoDeclaration
 
-```d
-int x, y;       // both are ints
-int* x, y;      // both are pointers to int (unlike C where y would be int)
-int[] x, y;     // both are arrays of ints
+IdentifierInitializers:
+    IdentifierInitializer
+    IdentifierInitializer , IdentifierInitializers
+
+IdentifierInitializer:
+    Identifier
+    Identifier TemplateParametersopt = Initializer
+
+Declarator:
+    TypeSuffixesopt Identifier
 ```
+
+See also:
+
+- [Declaration Syntax](#declaration_syntax)
+- [*AutoDeclaration*](#AutoDeclaration)
+- [Variable Templates](../spec/template.html#variable-template)
+
+### Storage Classes
+
+See [Type Classes vs. Storage Classes](#typequal_vs_storageclass).
+
+``` bnf
+StorageClasses:
+    StorageClass
+    StorageClass StorageClasses
+
+StorageClass:
+    LinkageAttribute
+    AlignAttribute
+    AtAttribute
+    deprecated
+    enum
+    static
+    extern
+    abstract
+    final
+    override
+    synchronized
+    auto
+    scope
+    const
+    immutable
+    inout
+    shared
+    __gshared
+    Property
+    nothrow
+    pure
+    ref
+```
+
+## Declaration Syntax
+
+Declaration syntax generally reads right to left, including arrays:
+
+``` d_code
+int x;    // x is an int
+int* x;   // x is a pointer to int
+int** x;  // x is a pointer to a pointer to int
+
+int[] x;  // x is an array of ints
+int*[] x; // x is an array of pointers to ints
+int[]* x; // x is a pointer to an array of ints
+
+int[3] x;     // x is a static array of 3 ints
+int[3][5] x;  // x is a static array of 5 static arrays of 3 ints
+int[3]*[5] x; // x is a static array of 5 pointers to static arrays of 3 ints
+```
+
+See [Pointers](../spec/type.html#pointers),
+[Arrays](../spec/arrays.html) and
+[*TypeSuffix*](../spec/type.html#TypeSuffix).
 
 ### Function Pointers
 
-Use the `function` keyword:
+[Function Pointers](../spec/function.html#function-pointers) are
+declared using the
+`function`
+keyword:
 
-```d
-int function(char) fp;       // pointer to function taking char, returning int
-int function(char)[] fpa;    // array of such function pointers
+``` d_code
+int function(char) x; // x is a pointer to
+                     // a function taking a char argument
+                     // and returning an int
+int function(char)[] x; // x is an array of
+                     // pointers to functions
+                     // taking a char argument
+                     // and returning an int
 ```
 
-The `function` keyword makes the syntax unambiguous without needing forward type declarations.
+### C-Style Declarations
 
-## Storage Classes
+C-style array, function pointer and pointer to array declarations are
+not supported. The following C declarations are for comparison only:
 
-Available storage classes include:
+``` cppcode
+int x[3];          // C static array of 3 ints
+int x[3][5];       // C static array of 3 arrays of 5 ints
 
-- **Linkage**: `extern`, `extern(C)`, `extern(C++)`, `extern(Windows)`, etc.
-- **Visibility**: `public`, `private`, `protected`, `package`, `export`
-- **Immutability**: `const`, `immutable`, `inout`, `shared`
-- **Lifetime**: `static`, `enum`, `scope`, `__gshared`
-- **Functions**: `abstract`, `final`, `override`, `synchronized`, `nothrow`, `pure`, `ref`
-- **Other**: `deprecated`, `align(n)`, `@attribute`
+int (*x[5])[3];    // C static array of 5 pointers to static arrays of 3 ints
+int (*x)(char);    // C pointer to a function taking a char argument
+                   // and returning an int
+int (*[] x)(char); // C array of pointers to functions
+                   // taking a char argument and returning an int
+```
+
+**Rationale:**
+
+- In D types are straightforward to read from right to left, unlike in C
+  where parentheses are sometimes required and the type is read
+  iteratively using the clockwise/spiral rule.
+- For a C function pointer declaration
+  `a (*b)(c);` a C parser needs to attempt a type lookup in order to
+  parse it unambiguously - it could be a call to a function called
+  `a` which
+  returns a function pointer, which is immediately called. D function
+  pointer syntax is unambiguous, avoiding the need for types to be
+  forward declared.
+
+### Declaring Multiple Symbols
+
+In a declaration declaring multiple symbols, all the declarations must
+be of the same type:
+
+``` d_code
+int x, y;   // x and y are ints
+int* x, y;  // x and y are pointers to ints
+int[] x, y; // x and y are arrays of ints
+```
+
+This is in contrast to C:
+
+``` cppcode
+int x, *y;  // x is an int, y is a pointer to int
+int x[], y; // x is an array/pointer, y is an int
+```
 
 ## Initialization
 
-Variables without an initializer get the default `.init` value for their type.
+When no *Initializer* is given, a variable is set to the [default
+`.init`
+value](../spec/property.html#init) for its type.
 
-### Struct and Array Initializers
+### Initializers
 
-```d
+``` bnf
+Initializer:
+    VoidInitializer
+    NonVoidInitializer
+
+NonVoidInitializer:
+    ArrayInitializer
+    StructInitializer
+    AssignExpression
+```
+
+A variable can be initialized with a *NonVoidInitializer*. An
+*ArrayInitializer* or *StructInitializer* takes precedence over an
+expression initializer.
+
+``` d_code
 struct S { int i; }
 
-S s = {};           // struct initializer
-S[] a = [{2}];      // array of struct initializers
+S s = {}; // struct initializer, not a function literal expression
+S[] a = [{2}]; // array initializer holding a struct initializer
+//a = [{2}]; // invalid array literal expression
 ```
 
-### Void Initializer
+### Void Initialization
 
-Use `void` to explicitly skip initialization:
-
-```d
-int x = void;  // x is uninitialized
+``` bnf
+VoidInitializer:
+    void
 ```
 
-Not allowed in `@safe` code for types containing pointers.
+Normally a variable will be initialized. However, if a variable
+initializer is
+`void`, the
+variable is *not* initialized. Void initializers for variables with a
+type that may contain [unsafe values](../spec/function.html#safe-values)
+(such as types with pointers) are not allowed in
+`@safe` code.
 
-## Auto Declarations
+**Implementation Defined:** If a void initialized variable's value is
+used before it is set, its value is implementation defined.
 
-The `auto` keyword infers the type from the initializer:
-
-```d
-auto x = 5;        // int
-auto y = 3.14;     // double
-auto z = "hello";  // immutable(char)[5]
-```
-
-## Type Aliases
-
-### `alias`
-
-Creates a new name for an existing type:
-
-```d
-alias MyInt = int;
-MyInt x = 5;
-```
-
-### `typedef` (deprecated)
-
-Older C-style aliasing, replaced by `alias`.
-
-## Enum Declarations
-
-```d
-enum Color { red, green, blue }
-enum Status : int { ok = 0, error = 1 }
-```
-
-Enums can have an explicit underlying type and values.
-
-## Scope Variables
-
-The `scope` attribute ensures a resource is released when it goes out of scope:
-
-```d
-void func()
+``` d_code
+void bad()
 {
-    scope file = new File("test.txt");
-    // file is destroyed when func() returns
+    int x = void;
+    writeln(x);  // print implementation defined value
 }
 ```
 
-## Ref Storage Class
+**Undefined Behavior:** If a void initialized variable's value is used
+before it is set, and the value is a reference, pointer or an instance
+of a struct with an invariant, the behavior is undefined.
 
-### `ref` Parameters
-
-`ref` makes a parameter a reference to the caller's variable:
-
-```d
-void swap(ref int a, ref int b)
+``` d_code
+void muchWorse()
 {
-    int temp = a;
-    a = b;
-    b = temp;
+    char[] p = void;
+    writeln(p);  // may result in apocalypse
 }
 ```
 
-### `ref` Return Values
+**Best Practices:**
 
-Functions can return references:
+1.  Void initializers are useful when a static array is on the stack,
+    but may only be partially used, such as a temporary buffer. Void
+    initializers will potentially speed up the code, but they introduce
+    risk, since one must ensure that array elements are always set
+    before read.
+2.  The same is true for structs.
+3.  Use of void initializers is rarely useful for individual local
+    variables, as a modern optimizer will remove the dead store of its
+    initialization if it is initialized later.
+4.  For hot code paths, it is worth profiling to see if the void
+    initializer actually improves results.
 
-```d
-ref int getElem(int[] arr, size_t i)
+### Implicit Type Inference
+
+``` bnf
+AutoDeclaration:
+    StorageClasses AutoAssignments ;
+
+AutoAssignments:
+    AutoAssignment
+    AutoAssignments , AutoAssignment
+
+AutoAssignment:
+    Identifier TemplateParametersopt = Initializer
+```
+
+If a declaration starts with a *StorageClass* and has a
+*NonVoidInitializer* from which the type can be inferred, the type on
+the declaration can be omitted.
+
+``` d_code
+static x = 3;      // x is type int
+auto y = 4u;       // y is type uint
+
+auto s = "Apollo"; // s is type immutable(char)[] i.e., string
+
+class C { ... }
+
+auto c = new C();  // c is a handle to an instance of class C
+```
+
+The *NonVoidInitializer* cannot contain forward references (this
+restriction may be removed in the future). The implicitly inferred type
+is statically bound to the declaration at compile time, not run time.
+
+An [*ArrayLiteral*](../spec/expression.html#ArrayLiteral) is inferred to
+be a dynamic array type rather than a static array:
+
+``` d_code
+auto v = ["resistance", "is", "useless"]; // type is string[], not string[3]
+```
+
+### Global and Static Initializers
+
+The [*Initializer*](#Initializer) for a global or static variable must
+be evaluatable at compile time. Runtime initialization is done with
+[static constructors](../spec/module.html#staticorder).
+
+**Implementation Defined:**
+
+1.  Whether some pointers can be initialized with the addresses of other
+    functions or data.
+
+## Alias Declarations
+
+**Note:** New code should use the *AliasAssignments* form only.
+
+``` bnf
+AliasDeclaration:
+    alias StorageClassesopt BasicType TypeSuffixesopt Identifiers ;
+    alias StorageClassesopt BasicType FuncDeclarator ;
+    alias AliasAssignments ;
+
+Identifiers:
+    Identifier
+    Identifier , Identifiers
+
+AliasAssignments:
+    AliasAssignment
+    AliasAssignments , AliasAssignment
+
+AliasAssignment:
+    Identifier TemplateParametersopt = StorageClassesopt Type
+    Identifier TemplateParametersopt = FunctionLiteral
+    Identifier TemplateParametersopt = StorageClassesopt Type Parameters MemberFunctionAttributesopt
+```
+
+An *AliasDeclaration* creates a symbol name that refers to a type or
+another symbol. That name can then be used anywhere that the target may
+appear. The following can be aliased:
+
+- [Types](#alias-type)
+  - [Function Types](#alias-function) (with default arguments)
+- [Variables](#alias-variable)
+- Manifest Constants
+- Modules
+- Packages
+- Functions
+- [Overload Sets](#alias-overload)
+- [Function Literals](../spec/expression.html#function-literal-alias)
+- Templates
+- Template Instantiations
+- Other Alias Declarations
+
+### Type Aliases
+
+``` d_code
+alias myint = abc.Foo.bar;
+```
+
+Aliased types are semantically identical to the types they are aliased
+to. The debugger cannot distinguish between them, and there is no
+difference as far as function overloading is concerned. For example:
+
+``` d_code
+alias myint = int;
+
+void foo(int x) { ... }
+void foo(myint m) { ... } // error, multiply defined function foo
+```
+
+Type aliases can sometimes look indistinguishable from other symbol
+aliases:
+
+``` d_code
+alias abc = foo.bar; // is it a type or a symbol?
+```
+
+**Best Practices:** Other than when aliasing simple basic type names,
+type alias names should be Capitalized.
+
+### Symbol Aliases
+
+A symbol can be declared as an *alias* of another symbol. For example:
+
+``` d_code
+import planets;
+
+alias myAlbedo = planets.albedo;
+...
+int len = myAlbedo("Saturn"); // actually calls planets.albedo()
+```
+
+The following alias declarations are valid:
+
+``` d_code
+template Foo2(T) { alias t = T; }
+alias t1 = Foo2!(int);
+alias t2 = Foo2!(int).t;
+alias t3 = t1.t;
+alias t4 = t2;
+
+t1.t v1;  // v1 is type int
+t2 v2;    // v2 is type int
+t3 v3;    // v3 is type int
+t4 v4;    // v4 is type int
+```
+
+Aliased symbols are useful as a shorthand for a long qualified symbol
+name, or as a way to redirect references from one symbol to another:
+
+``` d_code
+version (Win32)
 {
-    return arr[i];
+    alias myfoo = win32.foo;
+}
+version (linux)
+{
+    alias myfoo = linux.bar;
 }
 ```
 
-### `ref` Variables
+Aliasing can be used to 'import' a symbol from an [imported module or
+package](../spec/module.html#import-declaration) into the current scope:
 
-Local `ref` variables bind to another variable:
-
-```d
-int x = 5;
-ref int r = x;
-r = 10;  // x is now 10
+``` d_code
+static import string;
+...
+alias strlen = string.strlen;
 ```
 
-## Static Variables
+### Aliasing an Overload Set
 
-`static` variables have program-lifetime storage:
+Aliases can also 'import' a set of overloaded functions, that can be
+overloaded with functions in the current scope:
 
-```d
-void func()
+``` d_code
+class B
 {
-    static int counter = 0;  // persists across calls
-    counter++;
+    int foo(int a, uint b) { return 2; }
+}
+
+class C : B
+{
+    // declaring an overload hides any base class overloads
+    int foo(int a) { return 3; }
+    // redeclare hidden overload
+    alias foo = B.foo;
+}
+
+void main()
+{
+    import std.stdio;
+
+    C c = new C();
+    c.foo(1, 2u).writeln;   // calls B.foo
+    c.foo(1).writeln;       // calls C.foo
 }
 ```
 
-## Enum Variables
+### Aliasing Variables
 
-`enum` variables are compile-time constants:
+Variables can be aliased, expressions cannot:
 
-```d
-enum int MAX_SIZE = 100;
+``` d_code
+int i = 0;
+alias a = i; // OK
+alias b = a; // alias a variable alias
+a++;
+b++;
+assert(i == 2);
+
+//alias c = i * 2; // error
+//alias d = i + i; // error
 ```
 
-## Shared Variables
+Members of an aggregate can be aliased, however non-static field aliases
+cannot be accessed outside their parent type.
 
-`shared` marks variables for multi-thread access:
+``` d_code
+struct S
+{
+    static int i = 0;
+    int j;
+    alias a = j; // OK
 
-```d
-shared int globalCounter;
+    void inc() { a++; }
+}
+
+alias a = S.i; // OK
+a++;
+assert(S.i == 1);
+
+alias b = S.j; // allowed
+static assert(b.offsetof == 0);
+//b++;   // error, no instance of S
+//S.a++; // error, no instance of S
+
+S s = S(5);
+s.inc();
+assert(s.j == 6);
+//alias c = s.j; // scheduled for deprecation
 ```
 
-## Const/Immutable Variables
+### Aliasing a Function Type
 
-```d
-const int x = 5;      // read-only view
-immutable int y = 10; // truly constant
+[Function types](../spec/type.html#functions) can be aliased:
+
+``` d_code
+alias Fun = int(string);
+int fun(string) {return 0;}
+static assert(is(typeof(fun) == Fun));
+
+alias MemberFun1 = int() const;
+alias MemberFun2 = const int();
+// leading attributes apply to the func, not the return type
+static assert(is(MemberFun1 == MemberFun2));
 ```
 
-See [Type Qualifiers](const3.md) for details.
+Type aliases can be used to call a function with different default
+arguments, change an argument from required to default or vice versa:
 
-## Key Differences from C
+``` d_code
+import std.stdio : writeln;
 
-1. All declarations in a multi-declarator must have the same type
-2. Function pointers use `function` keyword, not `*`
-3. Array dimensions come after the type, not the identifier
-4. No need for clockwise/spiral rule parsing
-5. `auto` type inference is built in
+void fun(int v = 6)
+{
+    writeln("v: ", v);
+}
+
+void main()
+{
+    fun();  // prints v: 6
+
+    alias Foo = void function(int=7);
+    Foo foo = &fun;
+    foo();  // prints v: 7
+    foo(8); // prints v: 8
+}
+```
+
+``` d_code
+import std.stdio : writefln;
+
+void main()
+{
+    fun(4);          // prints a: 4, b: 6, c: 7
+
+    Bar bar = &fun;
+    //bar(4);           // compilation error, because the `Bar` alias
+                        // requires an explicit 2nd argument
+    bar(4, 5);          // prints a: 4, b: 5, c: 9
+    bar(4, 5, 6);       // prints a: 4, b: 5, c: 6
+
+    Baz baz = &fun;
+    baz();              // prints a: 2, b: 3, c: 4
+}
+
+alias Bar = void function(int, int, int=9);
+alias Baz = void function(int=2, int=3, int=4);
+
+void fun(int a, int b = 6, int c = 7)
+{
+    writefln("a: %d, b: %d, c: %d", a, b, c);
+}
+```
+
+### Alias Assign
+
+``` bnf
+AliasAssign:
+    Identifier = Type
+```
+
+An [*AliasDeclaration*](#AliasDeclaration) can have a new value assigned
+to it with an *AliasAssign*:
+
+``` d_code
+template Gorgon(T)
+{
+    alias A = long;
+    A = T; // assign new value to A
+    alias Gorgon = A;
+}
+pragma(msg, Gorgon!int); // prints int
+```
+
+- The *AliasAssign* and its corresponding *AliasDeclaration* must both
+  be declared in the same
+  [*TemplateDeclaration*](../spec/template.html#TemplateDeclaration).
+- The corresponding *AliasDeclaration* must appear lexically before the
+  *AliasAssign*.
+- The corresponding *AliasDeclaration* may not refer to overloaded
+  symbols.
+- The value of an *AliasDeclaration* or left hand side (lvalue) of an
+  *AliasAssign* may not be used prior to another *AliasAssign* to the
+  same lvalue other than in the right hand side of that *AliasAssign*.
+
+**Best Practices:** *AliasAssign* is particularly useful when using an
+iterative computation rather than a recursive one, as it avoids creating
+the large number of intermediate templates that the recursive one
+engenders.
+
+``` d_code
+import std.meta : AliasSeq;
+
+static if (0) // recursive method for comparison
+{
+    template Reverse(T...)
+    {
+        static if (T.length == 0)
+            alias Reverse = AliasSeq!();
+        else
+            alias Reverse = AliasSeq!(Reverse!(T[1 .. T.length]), T[0]);
+    }
+}
+else // iterative method minimizes template instantiations
+{
+    template Reverse(T...)
+    {
+        alias A = AliasSeq!();
+        static foreach (t; T)
+            A = AliasSeq!(t, A); // Alias Assign
+        alias Reverse = A;
+    }
+}
+
+enum X = 3;
+alias TK = Reverse!(int, const uint, X);
+pragma(msg, TK); // prints tuple(3, (const(uint)), (int))
+```
+
+### Alias Reassignment
+
+``` bnf
+AliasReassignment:
+    Identifier = StorageClassesopt Type
+    Identifier = FunctionLiteral
+    Identifier = StorageClassesopt BasicType Parameters MemberFunctionAttributesopt
+```
+
+An alias declaration inside a template can be reassigned a new value.
+
+``` d_code
+import std.meta : AliasSeq;
+
+template staticMap(alias F, Args...)
+{
+    alias A = AliasSeq!();
+    static foreach (Arg; Args)
+        A = AliasSeq!(A, F!Arg); // alias reassignment
+    alias staticMap = A;
+}
+
+enum size(T) = T.sizeof;
+static assert(staticMap!(size, char, wchar, dchar) == AliasSeq!(1, 2, 4));
+```
+
+The *Identifier* must resolve to a lexically preceding
+[*AliasDeclaration*](#AliasDeclaration). Both must be members of the
+same [*TemplateDeclaration*](../spec/template.html#TemplateDeclaration).
+
+The right hand side of the *AliasReassignment* replaces the right hand
+side of the *AliasDeclaration*.
+
+Once the *AliasDeclaration* has been referred to in any context other
+than the right hand side of an *AliasReassignment* it can no longer be
+reassigned.
+
+**Rationale:** Alias reassignment can result in faster compile times and
+lowered memory consumption, and requires significantly simpler code than
+the alternative recursive method.
+
+## Extern Declarations
+
+Variable declarations with the storage class
+`extern` are
+not allocated storage within the module. They must be defined in some
+other object file with a matching name which is then linked in.
+
+An `extern`
+declaration can optionally be followed by an
+`extern`
+[linkage attribute](../spec/attribute.html#linkage). If there is no
+linkage attribute it defaults to
+`extern(D)`:
+
+``` d_code
+// variable allocated and initialized in this module with C linkage
+extern(C) int foo;
+// variable allocated outside this module with C linkage
+// (e.g. in a statically linked C library or another module)
+extern extern(C) int bar;
+```
+
+**Best Practices:**
+
+1.  The primary usefulness of *Extern Declarations* is to connect with
+    global variables declarations and functions in C or C++ files.
+
+## Type Qualifiers vs. Storage Classes
+
+[Type qualifers](../spec/const3.html) and [storage
+classes](#storage-classes) are distinct concepts.
+
+A *type qualifier* creates a derived type from an existing base type,
+and the resulting type may be used to create multiple instances of that
+type.
+
+For example, the
+`immutable`
+type qualifier can be used to create variables of immutable type, such
+as:
+
+``` d_code
+immutable(int)   x; // typeof(x) == immutable(int)
+immutable(int)[] y; // typeof(y) == immutable(int)[]
+                    // typeof(y[0]) == immutable(int)
+
+// Type constructors create new types that can be aliased:
+alias ImmutableInt = immutable(int);
+ImmutableInt z;     // typeof(z) == immutable(int)
+```
+
+A *storage class*, on the other hand, does not create a new type, but
+describes only the kind of storage used by the variable or function
+being declared. For example, a member function can be declared with the
+`const`
+storage class to indicate that it does not modify its implicit
+`this`
+argument:
+
+``` d_code
+struct S
+{
+    int x;
+    int method() const
+    {
+        //x++;    // Error: this method is const and cannot modify this.x
+        return x; // OK: we can still read this.x
+    }
+}
+```
+
+Although some keywords can be [used as
+both](#methods-returning-qualified) a type qualifier and a storage
+class, there are some storage classes that cannot be used to construct
+new types, such as
+`ref`.
+
+### `ref` Storage Class
+
+A parameter [declared with
+`ref`](../spec/function.html#ref-params)
+is passed by reference:
+
+``` d_code
+void func(ref int i)
+{
+    i++; // modifications to i will be visible in the caller
+}
+
+void main()
+{
+    auto x = 1;
+    func(x);
+    assert(x == 2);
+
+    // However, ref is not a type qualifier, so the following is illegal:
+    //ref(int) y; // Error: ref is not a type qualifier.
+}
+```
+
+Functions can also be [declared as
+`ref`](../spec/function.html#ref-functions),
+meaning their return value is passed by reference:
+
+``` d_code
+ref int func2()
+{
+    static int y = 0;
+    return y;
+}
+
+void main()
+{
+    func2() = 2; // The return value of func2() can be modified.
+    assert(func2() == 2);
+
+    // However, the reference returned by func2() does not propagate to
+    // variables, because the 'ref' only applies to the return value itself,
+    // not to any subsequent variable created from it:
+    auto x = func2();
+    static assert(is(typeof(x) == int)); // N.B.: *not* ref(int);
+                                     // there is no such type as ref(int).
+    x++;
+    assert(x == 3);
+    assert(func2() == 2); // x is not a reference to what func2() returned; it
+                          // does not inherit the ref storage class from func2().
+}
+```
+
+#### `ref` Variables
+
+From version 2.111,
+`ref` can be
+used to declare local, static, extern, and global variables.
+
+``` d_code
+struct S { int a; }
+
+void main()
+{
+    S s;
+    ref int r = s.a;
+    r = 3;
+    assert(s.a == 3);
+}
+```
+
+**Best Practices:** Use a
+`ref` variable
+instead of a pointer when pointer arithmetic is not needed.
+
+`auto ref` can
+also be used to declare local, static, extern, and global variables.
+
+``` d_code
+void f()
+{
+    auto ref x = 0;
+    auto ref y = x;
+    static assert(!__traits(isRef, x));
+    static assert( __traits(isRef, y));
+}
+```
+
+See also: [`auto ref`](../spec/template.html#auto-ref-parameters) template function
+parameters.
+
+### Methods Returning a Qualified Type
+
+Some keywords, such as
+`const`, can
+be used both as a type qualifier and a storage class. The distinction is
+determined by the syntax where it appears.
+
+``` d_code
+struct S
+{
+    /* Is const here a type qualifier or a storage class?
+     * Is the return value const(int), or is this a const function that returns
+     * (mutable) int?
+     */
+    const int* func() // a const function
+    {
+        //++p;          // error, this.p is const
+        //return p;     // error, cannot convert const(int)* to int*
+        return null;
+    }
+
+    const(int)* func() // a function returning a pointer to a const int
+    {
+        ++p;          // ok, this.p is mutable
+        return p;     // ok, int* can be implicitly converted to const(int)*
+    }
+
+    int* p;
+}
+```
+
+**Best Practices:** To avoid confusion, the type qualifier syntax with
+parentheses should be used for return types, and function storage
+classes should be written on the right-hand side of the declaration
+instead of the left-hand side where it may be visually confused with the
+return type:
+
+``` d_code
+struct S
+{
+    // Now it is clear that the 'const' here applies to the return type:
+    const(int) func1() { return 1; }
+
+    // And it is clear that the 'const' here applies to the function:
+    int func2() const { return 1; }
+}
+```

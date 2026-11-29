@@ -1,38 +1,111 @@
 # Interfaces
 
-An *Interface* describes a list of functions that a class which inherits from the interface must implement.
+## Interface Declarations
 
-## Declaration
+An *Interface* describes a list of functions that a class which inherits
+from the interface must implement.
 
-```d
+``` bnf
+InterfaceDeclaration:
+    interface Identifier ;
+    interface Identifier BaseInterfaceListopt AggregateBody
+    InterfaceTemplateDeclaration
+
+BaseInterfaceList:
+    : Interfaces
+```
+
+**Implementation Defined:**
+
+Specialized interfaces may be supported:
+
+1.  [*COM Interfaces*](#com-interfaces) are binary compatible with
+    COM/OLE/ActiveX objects for Windows.
+2.  [*C++ Interfaces*](#cpp-interfaces) are binary compatible with C++
+    abstract classes.
+3.  [Objective-C Interfaces](objc_interface.html#protocols) are binary
+    compatible with Objective-C protocols.
+
+A class that implements an interface can be implicitly converted to a
+reference to that interface.
+
+Interfaces cannot derive from classes; only from other interfaces.
+Classes cannot derive from an interface multiple times.
+
+``` d_code
 interface I
 {
     void foo();
 }
-```
 
-## Basic Rules
-
-- Interfaces cannot derive from classes; only from other interfaces
-- Classes cannot derive from an interface multiple times
-- An instance of an interface cannot be created
-- Virtual interface member functions do not have implementations
-- Static or final functions can have implementations
-
-```d
-interface I
+class A : I, I  // error, duplicate interface
 {
-    void bar();              // ok, no implementation
-    static void foo() { }    // ok, static
-    final void abc() { }     // ok, final
 }
 ```
 
-## Implementation
+An instance of an interface cannot be created.
 
-All virtual interface functions must be defined in a class that inherits from that interface:
+``` d_code
+interface I
+{
+    void foo();
+}
 
-```d
+...
+
+I iface = new I();  // error, cannot create instance of interface
+```
+
+### Interface Method Bodies
+
+Virtual interface member functions do not have implementations.
+Interfaces are expected to implement static or final functions.
+
+``` d_code
+interface I
+{
+    void bar() { }  // error, implementation not allowed
+    static void foo() { } // ok
+    final void abc() { } // ok
+}
+```
+
+Interfaces can have function templates in the members. All instantiated
+functions are implicitly
+`final`.
+
+``` d_code
+interface I
+{
+    void foo(T)() { }  // ok, it's implicitly final
+}
+```
+
+Classes that inherit from an interface may not override final or static
+interface member functions.
+
+``` d_code
+interface I
+{
+    void bar();
+    static void foo() { }
+    final void abc() { }
+}
+
+class C : I
+{
+    void bar() { } // ok
+    void foo() { } // error, cannot override static I.foo()
+    void abc() { } // error, cannot override final I.abc()
+}
+```
+
+### Implementing Interfaces
+
+All virtual interface functions must be defined in a class that inherits
+from that interface:
+
+``` d_code
 interface I
 {
     void foo();
@@ -42,20 +115,17 @@ class A : I
 {
     void foo() { }  // ok, provides implementation
 }
+
+class B : I
+{
+    int foo() { }   // error, no `void foo()` implementation
+}
 ```
 
-A class that implements an interface can be implicitly converted to a reference to that interface:
+Interfaces can be inherited from a base class, and interface functions
+overridden:
 
-```d
-B b = new B();
-I i = b;  // ok, B implements I
-```
-
-## Inheritance
-
-Interfaces can be inherited from a base class, with interface functions overridden:
-
-```d
+``` d_code
 interface I
 {
     int foo();
@@ -72,64 +142,176 @@ class B : A
 }
 
 B b = new B();
-I i = b;  // ok, B inherits A's I implementation
+assert(b.foo() == 2);
+
+I i = b;    // ok since B inherits A's I implementation
+assert(i.foo() == 2);
 ```
 
-## Reimplementation
+#### Reimplementing Interfaces
 
-Interfaces can be reimplemented in derived classes. A reimplemented interface must implement all interface functions (doesn't inherit from super class):
+Interfaces can be reimplemented in derived classes:
 
-```d
-class B : A, I  // reimplementation
+``` d_code
+interface I
 {
-    override int foo() { return 2; }  // must provide
+    int foo();
 }
+
+class A : I
+{
+    int foo() { return 1; }
+}
+
+class B : A, I
+{
+    override int foo() { return 2; }
+}
+
+B b = new B();
+assert(b.foo() == 2);
+I i = b;
+assert(i.foo() == 2);
+
+A a = b;
+I i2 = a;
+assert(i2.foo() == 2); // i2 has A's virtual pointer for foo which points to B.foo
 ```
 
-## Function Contracts
+A reimplemented interface must implement all the interface functions, it
+does not inherit them from a super class:
 
-Interface member functions can have contracts even without a body. Contracts are inherited by implementing classes:
+``` d_code
+interface I
+{
+    int foo();
+}
 
-```d
+class A : I
+{
+    int foo() { return 1; }
+}
+
+class B : A, I
+{
+}       // error, no foo() for interface I
+```
+
+### Interface Method Contracts
+
+Interface member functions can have contracts even though there is no
+body for the function. The contracts are inherited by any class member
+function that implements that interface member function.
+
+``` d_code
 interface I
 {
     int foo(int i)
     in { assert(i > 7); }
     out (result) { assert(result & 1); }
+
+    void bar();
 }
 ```
 
-## const/immutable Interfaces
+### Const and Immutable Interfaces
 
-If an interface has `const` or `immutable` storage class, all members are `const` or `immutable`. This storage class is not inherited.
+If an interface has
+`const` or
+`immutable`
+storage class, then all members of the interface are
+`const` or
+`immutable`.
+This storage class is not inherited.
 
 ## COM Interfaces
 
-A COM interface derives from `core.sys.windows.com.IUnknown`:
+A variant on interfaces is the COM interface. A COM interface is
+designed to map directly onto a Windows COM object. Any COM object can
+be represented by a COM interface, and any D object with a COM interface
+can be used by external COM clients.
 
-```d
-import core.sys.windows.windows;
-import core.sys.windows.com;
+A COM interface is defined as one that derives from the interface
+`core.sys.win`­`dows.com.IUnknown`.
+A COM interface differs from a regular D interface in that:
 
-interface IText : IUnknown
-{
-    void write();
-}
-```
+- It derives from the interface
+  `core.sys.windows.com.IUnknown`.
 
-COM interfaces differ from regular D interfaces:
-- Derives from `IUnknown`
-- Cannot be argument to `destroy()`
-- References cannot be upcast/downcast (use `QueryInterface()`)
-- Classes derived from COM interfaces are COM classes
-- Default linkage for member functions is `extern(System)`
-- First vtbl member is the first virtual function pointer (not InterfaceInfo)
+- It cannot be the argument to
+  [`destroy`](../phobos/object.html#.destroy).
+
+- References cannot be upcast to the enclosing class object, nor can
+  they be downcast to a derived interface. Implement
+  `QueryInterface()`
+  for that interface in standard COM fashion to convert to another COM
+  interface.
+
+- Classes derived from COM interfaces are COM classes.
+
+- The default linkage for member functions of COM classes is
+  `extern(System)`.
+
+  **Note:** To implement or override any base-class methods of D
+  interfaces or classes (ones which do not inherit from
+  `IUnknown`),
+  explicitly mark them as having the
+  `extern(D)`
+  linkage.
+
+  ``` d_code
+  import core.sys.windows.windows;
+  import core.sys.windows.com;
+
+  interface IText
+  {
+      void write();
+  }
+
+  abstract class Printer : IText
+  {
+      void print() { }
+  }
+
+  class C : Printer, IUnknown
+  {
+      // Implements the IText `write` class method.
+      extern(D) void write() { }
+
+      // Overrides the Printer `print` class method.
+      extern(D) override void print() { }
+
+      // Overrides the Object base class `toString` method.
+      extern(D) override string toString() { return "Class C"; }
+
+      // Methods of class implementing the IUnknown interface have
+      // the extern(System) calling convention by default.
+      HRESULT QueryInterface(const(IID)*, void**);
+      uint AddRef();
+      uint Release();
+  }
+  ```
+
+  The same applies to other
+  `Object`
+  methods such as
+  `opCmp`,
+  `toHash`,
+  etc.
+
+- The first member of the COM
+  `vtbl[]`
+  is not the pointer to the InterfaceInfo, but the first virtual
+  function pointer.
+
+See also [Modern COM Programming in
+D](http://www.lunesu.com/uploads/ModernCOMProgramminginD.pdf)
 
 ## C++ Interfaces
 
-Interfaces declared with C++ linkage:
+C++ interfaces are interfaces declared with C++ linkage:
 
-```d
+``` d_code
 extern (C++) interface Ifoo
 {
     void foo();
@@ -137,14 +319,27 @@ extern (C++) interface Ifoo
 }
 ```
 
-C++ interfaces differ from D interfaces:
-- Cannot be argument to `destroy()`
-- References cannot be upcast/downcast
+which is meant to correspond with the following C++ declaration:
 
-## Best Practices
+``` cppcode
+class Ifoo
+{
+    virtual void foo();
+    virtual void bar();
+};
+```
 
-1. Use interfaces for polymorphic behavior without inheritance
-2. Prefer composition over deep interface hierarchies
-3. Use `final` or `static` for interface methods with implementations
-4. Mark COM interface methods with appropriate linkage
-5. Use contracts to document expected pre/post conditions
+Any interface that derives from a C++ interface is also a C++ interface.
+A C++ interface differs from a D interface in that:
+
+- It cannot be the argument to
+  [`destroy`](../phobos/object.html#.destroy).
+- References cannot be upcast to the enclosing class object, nor can
+  they be downcast to a derived interface.
+- The C++ calling convention is the default convention for its member
+  functions, rather than the D calling convention.
+- The first member of the
+  `vtbl[]`
+  is not the pointer to the
+  `Interface`,
+  but the first virtual function pointer.

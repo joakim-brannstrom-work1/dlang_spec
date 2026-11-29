@@ -1,132 +1,52 @@
 # ImportC
 
-ImportC is a C compiler embedded into the D implementation. It enables direct importation of C files without needing to manually prepare a D file corresponding to the declarations in the C file. It directly compiles C files into modules that can be linked with D code.
+ImportC is a C compiler embedded into the D implementation. It enables
+direct importation of C files, without needing to manually prepare a D
+file corresponding to the declarations in the C file. It directly
+compiles C files into modules that can be linked in with D code to form
+an executable. It can be used as a C compiler to compile and link 100% C
+programs.
 
-## Overview
+**Note:** ImportC and [BetterC](https://dlang.org/spec/betterc.html) are
+very different. ImportC is an actual C compiler. BetterC is a subset of
+D that relies only on the existence of the C Standard library. BetterC
+code can be linked with ImportC code, too.
 
-- ImportC implements ISO/IEC 9899:2011 (C11)
-- Can compile and link 100% C programs
-- C files are compiled into D modules
-- Adjustments are made to match the Associated C Compiler behavior
+## Quick Examples
 
-**Note:** ImportC is different from BetterC. ImportC is an actual C compiler. BetterC is a subset of D that relies only on the C Standard library.
+C code in file *hello.c*:
 
-## Usage
+``` ccode
+#include <stdio.h>
+int main()
+{
+    printf("hello world\n");
+    return 0;
+}
+```
 
-### Command Line
+Compile and run:
 
-```bash
+``` console
 dmd hello.c
 ./hello
+hello world
 ```
 
-File extensions: `.i` (tried first), `.c`
+C function in file *functions.c*:
 
-### Importing from D
-
-```d
-import std.stdio;
-import functions;  // if functions.c exists, ImportC compiles it
-
-void main()
-{
-    writefln("The square of %s is %s", 7, square(7));
-}
-```
-
-Compile:
-```bash
-dmd demo.d functions.c
-```
-
-## Preprocessing
-
-ImportC does not have a preprocessor. It compiles C files after they have been run through the C preprocessor.
-
-### Automatic Preprocessing
-
-For `.c` files, ImportC runs the preprocessor automatically:
-
-- Windows with `-m32omf`: uses `sppn.exe`
-- Windows with `-m32mscoff` or `-m64`: uses `cl.exe /P /Zc:preprocessor`
-- OSX: uses `clang -E`
-- Other: uses `cpp`
-
-### Manual Preprocessing
-
-Use `-Ppreprocessorflag` to pass flags to the preprocessor.
-Use `-v` to observe the preprocessor command.
-
-### importc.h
-
-The druntime file `src/importc.h` is automatically `#include`d first. It provides adjustments for C compiler extensions not supported by ImportC.
-
-## Supported Features
-
-ImportC supports standard C11 features including:
-
-- All C11 types and operators
-- Functions and function pointers
-- Structs and unions
-- Enums
-- Arrays and pointers
-- Control flow (if, switch, for, while, do-while)
-- Preprocessor directives (after preprocessing)
-- Inline assembly (platform-specific)
-
-## Limitations
-
-- C99, C89, and K+R C are not supported
-- Some C compiler extensions may not be supported
-- POSIX systems: older GCC preprocessors (pre-2008) may have issues with `-Wno-builtin-macro-redefined`
-
-## Interfacing with D
-
-### Calling C from D
-
-```d
-// In D code
-import mycmodule;  // mycmodule.c is compiled by ImportC
-
-void main() {
-    mycfunction();  // call C function
-}
-```
-
-### Calling D from C
-
-Mark D functions with `extern(C)`:
-
-```d
-extern(C) void myDFunction() {
-    // D code
-}
-```
-
-## Best Practices
-
-1. Use `.c` extension for files that need preprocessing
-2. Use `.i` extension for preprocessed files
-3. Explicitly specify file extensions on command line
-4. Use `extern(C)` linkage for D functions called from C
-5. Include `importc.h` adjustments for C compiler extensions
-6. Test with the target platform's C compiler compatibility
-
-## Example: Mixed D/C Program
-
-C file (`functions.c`):
-```c
+``` ccode
 int square(int i)
 {
     return i * i;
 }
 ```
 
-D file (`demo.d`):
-```d
+D program in file *demo.d*:
+
+``` d_code
 import std.stdio;
 import functions;
-
 void main()
 {
     int i = 7;
@@ -135,8 +55,1165 @@ void main()
 ```
 
 Compile and run:
-```bash
+
+``` console
 dmd demo.d functions.c
 ./demo
-# Output: The square of 7 is 49
+The square of 7 is 49
 ```
+
+## ImportC Dialect
+
+There are many versions of C. ImportC is an implementation of [ISO/IEC
+9899:2011](https://en.wikipedia.org/wiki/C11_(C_standard_revision)),
+which will be referred to as **C11**. References to the C11 Standard
+will be C11 followed by the paragraph number. Prior versions, such as
+C99, C89, and K+R C, are not supported.
+
+**Implementation Defined:** Adjustment to the ImportC dialect is made to
+match the behavior of the C compiler that the D compiler is matched to,
+i.e. the [Associated C
+Compiler](http://dlang.org/spec/glossary.html#acc).
+
+Further adjustment is made to take advantage of some of the D
+implementation's capabilities.
+
+**Note:** This is not a C reference manual nor programming tutorial. It
+describes the specifics of the dialect of C that ImportC is, and how to
+use it effectively.
+
+## Invoking ImportC
+
+The ImportC compiler can be invoked:
+
+- directly via the command line
+- indirectly via importing a C file
+
+### ImportC Files on the Command Line
+
+ImportC files have one of the extensions
+`.i`,
+`.h`, or
+`.c`.
+
+``` console
+dmd hello.c
+```
+
+will compile
+`hello.c` with
+ImportC and link it to create the executable file
+`hello`
+(`hello.exe`
+on Windows)
+
+**Best Practices:** explicitly use a
+`.i`,
+`.h`, or
+`.c` extension
+when specifying C files on the command line.
+
+### Importing C Files from D Code
+
+Use the D [*ImportDeclaration*](../spec/module.html#ImportDeclaration):
+
+``` d_code
+import hello;
+```
+
+which will, if
+`hello` is not
+a D file, and has an extension
+`.i`,
+`.h`, or
+`.c`, compile
+`hello` with
+ImportC.
+
+## Preprocessor
+
+ImportC does not have a preprocessor. It is designed to compile C files
+after they have been first run through the C preprocessor. ImportC can
+automatically run the C preprocessor associated with the [Associated C
+Compiler](http://dlang.org/spec/glossary.html#acc), or a preprocessor
+can be run manually.
+
+### Running the Preprocessor Automatically
+
+If the C file has a *.c* extension, ImportC will run the preprocessor
+for it automatically.
+
+1.  When compiling for Windows with the
+    [*-m32omf*](../dmd.html#switch-m32omf) switch, *sppn.exe* will be
+    used as the preprocessor.
+2.  When compiling for Windows with the
+    [*-m32mscoff*](../dmd.html#switch-m32mscoff) or the
+    [*-m64*](../dmd.html#switch-m64) switch, *cl.exe /P
+    /Zc:preprocessor* will be used as the preprocessor.
+3.  When compiling for OSX, the *clang -E* preprocessor will be used.
+4.  Otherwise the *cpp* preprocessor will be used.
+
+The [*-v*](../dmd.html#switch-v) switch can be used to observe the
+command that invokes the preprocessor.
+
+The [*-P*preprocessorflag**](../dmd.html#switch-P) switch passes
+**preprocessorflag** to the preprocessor.
+
+#### <em>importc.h</em>
+
+The druntime file
+[*src/importc.h*](https://github.com/dlang/dmd/blob/master/druntime/src/importc.h)
+will automatically be *\#include*d first. *importc.h* provides
+adjustments to the source code to account for various C compiler
+extensions not supported by ImportC.
+
+#### no-builtin-macro-redefined
+
+On Posix systems, ImportC will pass the switch
+*-Wno-builtin-macro-redefined* to the C preprocessor used by *gcc* and
+*clang*. This
+[switch](https://gcc.gnu.org/legacy-ml/gcc-patches/2008-07/msg02321.html)
+does not exist in *gcc* preprocessors made before 2008. The workaround
+is to run the preprocessor manually.
+
+### Running the Preprocessor Manually
+
+If the C file has a *.i* extension, the file is presumed to be already
+preprocessed. Preprocessing can be run manually:
+
+#### Digital Mars C Preprocessor sppn.exe
+
+[*sppn.exe*](https://www.digitalmars.com/ctg/sc.html) runs on Win32 and
+is invoked as:
+
+``` console
+sppn file.c
+```
+
+and the preprocessed output is written to *file.i*.
+
+#### Gnu C Preprocessor
+
+The [Gnu C
+Preprocessor](https://gcc.gnu.org/onlinedocs/gcc/Preprocessor-Options.html)
+can be invoked as:
+
+``` console
+gcc -E file.c > file.i
+```
+
+#### Clang C Preprocessor
+
+The Clang Preprocessor can be invoked as:
+
+``` console
+clang -E file.c -o file.i
+```
+
+#### Microsoft VC Preprocessor
+
+The [VC
+Preprocessor](https://docs.microsoft.com/en-us/cpp/preprocessor/c-cpp-preprocessor-reference?view=msvc-170)
+can be invoked as:
+
+``` console
+cl /P /Zc:preprocessor file.c -Fifile.i
+```
+
+and the preprocessed output is written to *file.i*.
+
+#### dmpp C Preprocessor
+
+The [dmpp C Preprocessor](https://github.com/DigitalMars/dmpp) can be
+invoked as:
+
+``` console
+dmpp file.c
+```
+
+and the preprocessed output is written to *file.i*.
+
+### Preprocessor Macros
+
+ImportC collects all the *\#define* macros from the preprocessor run
+when it is run automatically. Some can be made available to D code by
+interpreting them as declarations. The variety of macros that can be
+interpreted as D declarations may be expanded, but will never encompass
+all the metaprogramming uses of C macros.
+
+#### Manifest Constants
+
+Macros that look like manifest constants, such as:
+
+``` ccode
+#define COLOR 0x123456
+#define HELLO "hello"
+```
+
+are interpreted as D manifest constant declarations of the form:
+
+``` d_code
+enum COLOR = 0x123456;
+enum HELLO = "hello";
+```
+
+#### Function-Like Macros
+
+Many macros look like functions, and can be treated as template
+functions:
+
+``` ccode
+#define ABC a + b
+#define DEF(a) (a + x)
+```
+
+``` d_code
+auto ABC() { return a + b; }
+auto DEF(T)(T a) { return a + x; }
+```
+
+Some macro formulations, however, will not produce the same result:
+
+``` ccode
+#define ADD(a, b) a + b
+int x = ADD(1, 2) * 4; // sets x to 9
+```
+
+``` d_code
+auto ADD(U, V)(U a, V b) { return a + b; }
+int x = ADD(1, 2) * 4; // sets x to 12
+```
+
+**Best Practices:** Always use parentheses around arguments and entire
+expressions:
+
+``` ccode
+#define ADD(a, b) ((a) + (b))
+```
+
+Another area of trouble is side effects in the arguments:
+
+``` ccode
+#define DOUBLE(x) ((x) + (x))
+```
+
+``` d_code
+int i = 0;
+DOUBLE(i++);
+assert(i == 2);  // D result will be 1, C result will be 2
+```
+
+and treating arguments as references:
+
+``` ccode
+#define INC(x) (++x)
+```
+
+``` d_code
+int i = 0;
+INC(i);
+assert(i == 1); // D result will be 0, C result will be 1
+```
+
+## Predefined Macros
+
+ImportC does not predefine any macros.
+
+To distinguish an ImportC compile vs some other C compiler, use:
+
+``` ccode
+#if __IMPORTC__
+```
+
+*\_\_IMPORTC\_\_* is defined in
+[*src/importc.h*](https://github.com/dlang/dmd/blob/master/druntime/src/importc.h)
+which is automatically included when the preprocessor is run.
+*importc.h* contains many macro definitions that are used to adapt
+various C source code vagaries to ImportC.
+
+## Preprocessor Directives
+
+ImportC supports these preprocessor directives:
+
+### Line control
+
+C11 6.10.4
+
+### Linemarker
+
+[linemarker](https://gcc.gnu.org/onlinedocs/gcc-11.1.0/cpp/Preprocessor-Output.html)
+directives are normally embedded in the output of C preprocessors.
+
+### Pragmas
+
+The following pragmas are supported:
+
+- *\#pragma pack ( )*
+- *\#pragma pack ( show )*
+- *\#pragma pack ( push )*
+- *\#pragma pack ( push , identifier )*
+- *\#pragma pack ( push , integer )*
+- *\#pragma pack ( push , identifier , integer )*
+- *\#pragma pack ( pop )*
+- *\#pragma pack ( pop PopList )*
+
+#### `#pragma attribute`
+
+The following pragma for ImportC allows to set default storage classes
+for function declarations:
+
+``` d_code
+#pragma attribute(push, [storage classes...])
+```
+
+The storage classes
+`nothrow`,
+`nogc` and
+`pure` are
+supported. Unrecognized attributes are ignored. Enabling a default
+storage class affects all function declarations after the pragma until
+it is disabled with another pragma. Declarations in includes are also
+affected. The following example enables
+`@nogc` and
+`nothrow` for
+a library:
+
+``` d_code
+#pragma attribute(push, nogc, nothrow)
+#include <somelibrary.h>
+```
+
+The changed storage classes are pushed on a stack. The last change can
+be undone with the following pragma:
+
+``` d_code
+#pragma attribute(pop)
+```
+
+This can also disable multiple default storage classes at the same time,
+if they were enabled with a single
+`\#pragma attribute(push, ...)` directive.
+
+## <em>src/__builtins.di</em>
+
+The first thing the compiler does when preprocessing is complete is to
+import
+[*src/\_\_builtins.di*](https://github.com/dlang/dmd/blob/master/druntime/src/__builtins.di).
+It provides support for various builtins provided by other C compilers.
+*\_\_builtins.di* is a D file.
+
+## Implementation
+
+The implementation defined characteristics of ImportC are:
+
+### Enums
+
+*enumeration-constants* are always typed as integers.
+
+The expression that defines the value of an *enumeration-constant* must
+be an integer. if an underlying
+`int` is
+specified in the enumeration, the defining expression must evaluate to a
+value that fits in an
+`int`. if no
+underlying
+`int` is
+specfied, the compiler chooses a large enough integer type to accomodate
+the size of the expression.
+
+``` d_code
+enum E { a = -10, b = 0x81231234 }; // ok
+enum F { c =  0x812312345678 }; // ok, c expands to 8 byte to accomodate expression
+enum G : int { c = 0x80000000 }; // error, doesn't fit in int
+enum G { d = 1.0 };             // error, not integral type
+```
+
+### Bit Fields
+
+There are many implementation defined aspects of C11 bit fields.
+ImportC's behavior adjusts to match the behavior of the *associated C
+compiler* on the target platform.
+
+### Implicit Function Declarations
+
+Implicit function declarations:
+
+``` ccode
+int main()
+{
+    func();  // implicit declaration of func()
+}
+```
+
+were allowed in K+R C and C89, but were invalidated in C99 and C11.
+Although many C compilers still support them, ImportC does not.
+
+**Rationale:** Implicit function declarations are very error-prone and
+cause hard to find bugs.
+
+### `#pragma STDC FENV_ACCESS`
+
+This is described in C11 7.6.1
+
+``` bnf
+#pragma STDC FENV_ACCESS on-off-switch
+
+on-off-switch:
+    ON
+    OFF
+    DEFAULT
+```
+
+It is completely ignored.
+
+## Limitations
+
+### Exception Handling
+
+ImportC is assumed to never throw exceptions.
+`setjmp` and
+`longjmp` are
+not supported.
+
+### Const
+
+C11 specifies that
+`const` only
+applies locally.
+`const` in
+ImportC applies transitively, meaning that although:
+
+``` ccode
+int *const p;
+```
+
+means in C11 that
+`p` is a const
+pointer to
+`int`, in
+ImportC it means
+`p` is a
+`const`
+pointer to a `const int`.
+
+### Volatile
+
+The `volatile`
+type-qualifier (C11 6.7.3) is ignored. Use of
+`volatile` to
+implement shared memory access is unlikely to work anyway,
+[\_Atomic](#_atomic) is for that. To use
+`volatile` as
+a device register, call a function to do it that is compiled separately,
+or use inline assembler.
+
+### Restrict
+
+The `restrict`
+type-qualifier (C11 6.7.3) is ignored.
+
+### `_Atomic`
+
+The `_Atomic`
+type-qualifier (C11 6.7.3) is ignored. To do atomic operations, use an
+externally compiled function for that, or the inline assembler.
+
+### Compatible Types
+
+*Compatible Types* (C11 6.7.2) are identical types in ImportC.
+
+## Impedance Mismatch
+
+While every effort is made to match up C and D so it "just works", the
+languages have some fundamental differences that appear now and then.
+
+### Keyword Mismatch
+
+D and C use mostly the same keywords, C has keywords that D doesn't
+have, and vice versa. This does not affect compilation of C code, but it
+can cause difficulty when accessing C variables and types from D. For
+example, the D
+`version`
+keyword is not uncommonly used as a struct member in C:
+
+C code in file *defs.c*:
+
+``` ccode
+struct S { int version; };
+```
+
+Accessing it from D:
+
+``` d_code
+import defs;
+int tech(S* s) {
+    return s.version; // fails because version is a D keyword
+}
+```
+
+A workaround is available:
+
+``` d_code
+import defs;
+int tech(S* s) {
+    return __traits(getMember, *s, "version");
+}
+```
+
+### Same only Different Types
+
+On some platforms, C
+`long` and
+`unsigned long` are the same size as
+`int` and
+`unsigned int`, respectively. On other platforms, C
+`long` and
+`unsigned long` are the same size as
+`long long`
+and `unsigned long long`. `long double` and
+`long double _Complex` can be the same size as
+`double` and
+`double _Complex`. In ImportC, these types that are the same size and
+signed-ness are treated as the same types.
+
+### `_Generic`
+
+**Generic selection** expressions (C11 6.5.1.1) differ from ImportC. The
+types in [Same only Different Types](#same_only_different) are
+indistinguishable in the *type-name* parts of *generic-association*.
+Instead of giving an error for duplicate types per C11 6.5.1.1-2,
+ImportC will select the first compatible *type-name* in the
+*generic-assoc-list*.
+
+## Extensions
+
+### Asm statement
+
+For the D language,
+`asm` is a
+standard keyword, and its construct is shared with ImportC. For the C
+language,
+`asm` is an
+extension (J.5.10), and the recommendation is to instead use
+`__asm__`.
+All alternative keywords for
+`asm` are
+translated by the druntime file *src/importc.h* during the preprocessing
+stage.
+
+The `asm`
+keyword may be used to embed assembler instructions, its syntax is
+implementation defined. The Digital Mars D compiler only supports the
+dialect of inline assembly as described in the documentation of the [D
+x86 Inline Assembler](https://dlang.org/spec/iasm.html).
+
+`asm` in a
+function or variable declaration may be used to specify the mangle name
+for a symbol. Its use is analogous to [pragma
+mangle](https://dlang.org/spec/pragma.html#mangle).
+
+``` ccode
+char **myenviron asm("environ") = 0;
+
+int myprintf(char *, ...) asm("printf");
+```
+
+Using `asm` to
+associate registers with variables is ignored.
+
+### Forward References
+
+Any declarations in scope can be accessed, not just declarations that
+lexically precede a reference.
+
+``` ccode
+Ta *p;  // Ta is forward referenced
+struct Sa { int x; };
+typedef struct Sa Ta; // Ta is defined
+```
+
+``` ccode
+struct S s;
+int* p = &s.t.x;  // struct S definition is forward referenced
+struct S { int a; struct T t; }; // T still forward referenced
+struct T { int b; int x; }; // definition of struct T
+```
+
+### C++ Style Tag Symbols
+
+In C++,
+`struct`,
+`union` or
+`enum` tag
+symbols can be accessed without needing to be prefixed with the
+`struct`,
+`union` or
+`enum`
+keywords, as long as there is no other declaration with the same name at
+the same scope. ImportC behaves the same way.
+
+For example, the following code is accepted by both C++ and ImportC:
+
+``` ccode
+struct s { int a; };
+
+void g(int s)
+{
+    struct s* p = (struct s*)malloc(sizeof(struct s));
+    p->a = s;
+}
+```
+
+Whereas this is rejected by both C++ and ImportC, for the same reason.
+
+``` ccode
+struct s { int a; };
+
+void g(int s)
+{
+    s* p = (s*)malloc(sizeof(s));
+    p->a = s;
+}
+```
+
+### Compile Time Function Execution
+
+Evaluating constant expressions includes executing functions in the same
+manner as D's CTFE can. A *constant-expression* invokes CTFE.
+
+Examples:
+
+``` ccode
+_Static_assert("\x1"[0] == 1, "failed");
+
+int mint1() { return -1; }
+_Static_assert(mint1() == -1, "failed");
+
+const int a = 7;
+int b = a; // sets b to 7
+```
+
+### Function Inlining
+
+Functions for which the function body is present can be inlined by
+ImportC as well as by the D code that calls them.
+
+### Enum Base Types
+
+Enums are extended with an optional *EnumBaseType*:
+
+``` bnf
+EnumDeclaration:
+    enum Identifier : EnumBaseType EnumBody
+
+EnumBaseType:
+    Type
+```
+
+which, when supplied, causes the enum members to be implicitly cast to
+the *EnumBaseType*.
+
+``` ccode
+enum S : byte { A };
+_Static_assert(sizeof(A) == 1, "A should be size 1");
+```
+
+### Register Storage Class
+
+Objects with
+`register`
+storage class are treated as
+`auto`
+declarations.
+
+Objects with
+`register`
+storage class may have their address taken. C11 6.3.2.1-2
+
+Arrays can have
+`register`
+storage class, and may be enregistered by the compiler. C11 6.3.2.1-3
+
+### `typeof` Operator
+
+The `typeof`
+operator may be used as a type specifier:
+
+``` bnf
+type-specifier:
+    typeof-specifier
+
+typeof-specifier:
+    typeof ( expression )
+    typeof ( type-name )
+```
+
+### Import Declarations
+
+Modules can be imported with a *CImportDeclaration*:
+
+``` bnf
+CImportDeclaration:
+    __import ImportList ;
+```
+
+Imports enable ImportC code to directly access D declarations and
+functions without the necessity of creating a *.h* file representing
+those declarations. The tedium and brittleness of keeping the *.h* file
+up-to-date with the D declarations is eliminated. D functions are
+available to be inlined.
+
+Imports also enable ImportC code to directly import other C files
+without needing to create a
+`.h` file for
+them, either. Imported C functions become available to be inlined.
+
+The *ImportList* works the same as it does for D.
+
+The ordering of *CImportDeclaration*s has no significance.
+
+An ImportC file can be imported, the name of the C file to be imported
+is derived from the module name.
+
+All the global symbols in the ImportC file become available to the
+importing module.
+
+If a name is referred to in the importing file is not found, the global
+symbols in each imported file are searched for the name. If it is found
+in exactly one module, that becomes the resolution of the name. If it is
+found in multiple modules, it is an error.
+
+**Note:** Since ImportC has no scope resolution operator, only global
+symbols can be found, and a qualification cannot be added to specifiy
+which module a symbols is in.
+
+Preprocessor symbols in the imported module are not available to the
+importing module, and preprocessing symbols in the importing file are
+not available to the imported module.
+
+A D module can be imported, in the same manner as that of a
+[*ImportDeclaration*](../spec/module.html#ImportDeclaration).
+
+Imports can be circular.
+
+``` ccode
+__import core.stdc.stdarg; // get D declaration of va_list
+__import mycode;           // import mycode.c
+
+int foo()
+{
+    va_list x;    // picks up va_list from core.stdc.stdarg
+    return 1 + A; // returns 4
+}
+```
+
+*mycode.c* looks like:
+
+``` ccode
+enum E { A = 3; }
+```
+
+**Best Practices:** Avoid using preprocessor *\#define*s like *\#define
+A 3*. Use the enum form shown in the above example. Prefer *const*
+declarations over *\#define*s. Rewrite function-style preprocessor
+macros as inline functions.
+
+### Control Z is End Of File
+
+A control-Z character
+`\x1A` in the
+source text means End Of File.
+
+### Signed Integer Literal Larger Than `long long`
+
+A signed integer constant with no suffix that is larger than a
+`long long`
+type, but will fit into an
+`unsigned long long` type, is accepted and typed as
+`unsigned long long`. This matches D behavior, and that of some C compilers.
+
+### Dot and Arrow Operators
+
+The `.`
+operator is used to designate a member of a struct or union value. The
+`->` operator
+is used to designate a member of a struct or union value pointed to by a
+pointer. The extension is that
+`.` and
+`->` can be
+used interchangeably on values and pointers. This matches D's behavior
+for `.`.
+
+## Gnu and Clang Extensions
+
+`gcc` and
+`clang` are
+presumed to have the same behavior w.r.t. extensions, so
+`gcc` as used
+here refers to both.
+
+### `__attribute__` Extensions
+
+The following
+[`__attribute__`
+extensions](https://gcc.gnu.org/onlinedocs/gcc/Function-Attributes.html):
+
+1.  `__attribute__((aligned(N)))`
+2.  `__attribute__((always_inline))`
+3.  `__attribute__((deprecated))`
+4.  `__attribute__((dllexport))`
+5.  `__attribute__((dllimport))`
+6.  `__attribute__((naked))`
+7.  `__attribute__((noinline))`
+8.  [`__attribute__((noreturn))`](#noreturn)
+9.  `__attribute__((nothrow))`
+10. `__attribute__((pure))`
+11. `__attribute__((vector_size(N)))`
+12. others are ignored
+
+### `__attribute__((noreturn))`
+
+`__attribute__((noreturn))`
+marks a function as never returning.
+`gcc` set this
+as an attribute of the function, it is not part of the function's type.
+In D, a function that never returns has the return type
+[*noreturn*](../spec/type.html#noreturn). The difference can be seen
+with the code:
+
+``` ccode
+attribute((noreturn)) int foo();
+size_t x = sizeof(foo());
+```
+
+This code is accepted by
+`gcc`, but
+makes no sense for D. Hence, although it works in ImportC, it is not
+representable as D code, meaning one must use judgement in creating a
+`.di` file to
+interface with C
+`noreturn`
+functions.
+
+Furthermore, the D compiler takes advantage of
+`noreturn`
+functions by issuing compile time errors for unreachable code. Such
+unreachable code, however, is valid C11, and the ImportC compiler will
+accept it.
+
+**Best Practices:** C code that uses the
+`noreturn`
+attribute should at the very least set the return type to
+`void`.
+
+## Visual C Extensions
+
+All the [Digital Mars C Extensions](#digital-mars-extensions).
+
+### `__stdcall` Function Calling Convention
+
+`__stdcall`
+sets the calling convention for a function to the Windows API calling
+convention.
+
+``` d_code
+int __stdcall foo(int x);
+```
+
+### `__declspec` Attribute Extensions
+
+The following
+[`__declspec`
+extensions](https://learn.microsoft.com/en-us/cpp/cpp/declspec?view=msvc-170):
+
+1.  `__declspec()`
+2.  `__declspec(align(N))`
+3.  `__declspec(deprecated)`
+4.  `__declspec(dllexport)`
+5.  `__declspec(dllimport)`
+6.  `__declspec(naked)`
+7.  `__declspec(noinline)`
+8.  `__declspec(noreturn)`
+9.  `__declspec(nothrow)`
+10. `__declspec(thread)`
+11. others are ignored
+
+### `__pragma` Attribute Extensions
+
+The following
+[`__pragma`
+extensions](https://learn.microsoft.com/en-us/cpp/preprocessor/pragma-directives-and-the-pragma-keyword?view=msvc-170):
+
+1.  `__pragma(pack(N))`
+2.  others are ignored
+
+## Digital Mars C Extensions
+
+### `__stdcall` Function Calling Convention
+
+### `__declspec` Attribute Extensions
+
+The following
+[`__declspec`
+extensions](https://digitalmars.com/ctg/ctgLanguageImplementation.html#declspec):
+
+1.  `__declspec(dllexport)`
+2.  `__declspec(dllimport)`
+3.  `__declspec(naked)`
+4.  `__declspec(thread)`
+
+## ImportC from D's Point of View
+
+There is no one-to-one mapping of C constructs to D constructs, although
+it is very close. What follows is a description of how the D side views
+the C declarations that are imported.
+
+### Module Name
+
+The module name assigned to the ImportC file is the filename stripped of
+its path and extension. This is just like the default module name
+assigned to a D module that does not have a module declaration.
+
+### `extern (C)`
+
+All C symbols are
+`extern (C)`.
+
+### Enums
+
+The C enum:
+
+``` ccode
+enum E { A, B = 2 };
+```
+
+appears to D code as:
+
+``` d_code
+enum E : int { A, B = 2 }
+alias A = E.A;
+alias B = E.B;
+```
+
+The `.min` and
+`.max`
+properties are available:
+
+``` d_code
+static assert(E.min == 0 && E.max == 2);
+```
+
+### Tag Symbols
+
+Tag symbols are the identifiers that appear after the
+`struct`,
+`union`, and
+`enum`
+keywords, (C11 6.7.2.3). In C, they are placed in a different symbol
+table from other identifiers. This means two different symbols can use
+the same name:
+
+``` ccode
+int S;
+struct S { int a, b; };
+S = 3;
+struct S *ps;
+```
+
+D does not make this distinction. Given a tag symbol that is the only
+declaration of an identifier, that's what the D compiler recognizes.
+Given a tag symbol and a non-tag symbol that share an identifier, the D
+compiler recognizes the non-tag symbol. This is normally not a problem
+due to the common C practice of applying
+`typedef`, as
+in:
+
+``` ccode
+typedef struct S { int a, b; } S;
+```
+
+The D compiler recognizes the
+`typedef`
+applied to
+`S`, and the
+code compiles as expected. But when
+`typedef` is
+absent, as in:
+
+``` ccode
+int S;
+struct S { int a, b; };
+```
+
+The most pragmatic workaround is to add a
+`typedef` to
+the C code:
+
+``` ccode
+int S;
+struct S { int a, b; };
+typedef struct S S_t;    // add this typedef
+```
+
+Then the D compiler can access the struct tag symbol via
+`S_t`.
+
+## Wrapping C Code
+
+Many difficulties with adapting C code to ImportC can be done without
+editing the C code itself. Wrap the C code in another C file and then
+`\#include`
+it. Consider the following problematic C file *file.c*:
+
+``` ccode
+void func(int *__restrict p);
+int S;
+struct S { int a, b; };
+```
+
+The problems are that
+`__restrict`
+is not a type qualifier recognized by ImportC (or C11), and the struct
+`S` is hidden
+from D by the declaration
+`int S;`. To
+wrap *file.c* with a fix, create the file *file_ic.c* with the contents:
+
+``` ccode
+#define __restrict restrict
+#include "file.c"
+typedef struct S S_t;
+```
+
+Then, `import file_ic;` instead of
+`import file;`, and use
+`S_t` when
+`struct S` is
+desired.
+
+## Converting C Code to D Code
+
+Sometimes its desirable to go further than importing C code, to actually
+do a C source to D source conversion. Reasons include:
+
+- Migrating a C project to a D project.
+- Equivalent D code can compile much faster, due to not needing a
+  preprocessor, etc.
+- Tweaking the D code to add attributes for memory safety, purity, etc.
+- Eliminating the need for C-isms in the D part of the project.
+
+This can be done with the D compiler by using the *-Hf* switch:
+
+``` console
+dmd -c mycode.c -Hf=mycode.di
+```
+
+which will convert the C source code in *mycode.c* to D source code in
+*mycode.di*. If the *-inline* switch is also used, it will emit the C
+function bodies as well, instead of just the function prototypes.
+
+### Impedance Mismatch
+
+A precise mapping of C semantics, with all its oddities, to D source
+code is not always practical. ImportC uses C semantics in its semantic
+analysis to get much closer to exact C semantics than is expressible in
+D source code. Hence, the translation to D source code will be less than
+perfect. For example:
+
+``` ccode
+int S;
+struct S { int a, b; };
+int foo(struct S s)
+{
+    return S + s.a;
+}
+```
+
+will work fine in ImportC, because the
+`int S` and
+the `struct S`
+are in different symbol tables. But in the generated D code, both
+symbols would be in the same symbol table, and will collide. Such D
+source code translated from C will need to be adjusted by the user.
+
+Nevertheless, reports from the field are that this conversion capability
+is a huge timesaver for users who need to deal with existing C code.
+
+## Warnings
+
+Many suspicious C constructs normally cause warnings to be emitted by
+default by typical compilers, such as:
+
+``` ccode
+int *p = 3; // Warning: integer implicitly converted to pointer
+```
+
+ImportC does not emit warnings. The presumption is the user will be
+importing existing C code developed using another C compiler, and it is
+written as intended. If C11 says it is legal, ImportC accepts it.
+
+## ImportC++
+
+ImportC will not compile C++ code. For that, use *dpp*.
+
+## Other Solutions
+
+### dpp by Atila Neves
+
+[dpp code](https://code.dlang.org/packages/dpp/0.2.1)
+
+[dpp Article](https://dlang.org/blog/2019/04/08/project-highlight-dpp/)
+
+From the Article:
+
+> dpp is a compiler wrapper that will parse a D source file with the
+> `.dpp`
+> extension and expand in place any
+> `\#include`
+> directives it encounters, translating all of the C or C++ symbols to
+> D, and then pass the result to a D compiler (DMD by default).
+
+Like DStep, dpp relies on libclang.
+
+### DStep by Jacob Carlborg
+
+[DStep code](https://code.dlang.org/packages/dstep)
+
+[DStep Article](https://dlang.org/blog/2019/04/22/dstep-1-0-0/)
+
+From the Article:
+
+> DStep is a tool for automatically generating D bindings for C and
+> Objective-C libraries. This is implemented by processing C or
+> Objective-C header files and outputting D modules. DStep uses the
+> Clang compiler as a library (libclang) to process the header files.
+
+### htod by Walter Bright
+
+[htod](https://dlang.org/htod.html) converts a C *.h* file to a D source
+file, suitable for importing into D code. **htod** is built from the
+front end of the Digital Mars C and C++ compiler. It works just like a C
+or C++ compiler except that its output is source code for a D module
+rather than object code.
+
+## How ImportC Works
+
+ImportC's implementation is based on the idea that D's semantics are
+very similar to C's. ImportC gets its own parser, which converts the C
+syntax into the same AST (Abstract Syntax Tree) that D uses. The lexer
+for ImportC is the same as for D, but with some modifications here and
+there, such as the keywords and integer literals being different. Where
+the semantics of C differ from D, there are adjustments in the semantic
+analysis code in the D compiler.
+
+This co-opting of the D semantic implementation allows ImportC to be
+able to do things like handle forward references, CTFE (Compile Time
+Function Execution), and inlining of C functions into D code. Being able
+to handle forward references means it is not necessary to even write a
+`.h` file to
+be able to import C declarations into D. Being able to perform CTFE is
+very handy for testing that ImportC is working without needing to
+generate an executable. But, in general, the strong temptation to add D
+features to ImportC has been resisted.
+
+The optimizer and code generator are, of course, the same as D uses.

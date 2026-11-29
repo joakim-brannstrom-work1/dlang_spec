@@ -1,6 +1,5 @@
 # D Grammar
 
-
 After the [lexical analyzer](../spec/lex.html) has created tokens from
 the source text, the tokens are parsed into the following key
 constructs:
@@ -9,28 +8,57 @@ constructs:
   [*DeclDef*](../spec/module.html#DeclDef)s.
 - *DeclDef* can be a
   [*Declaration*](../spec/declaration.html#Declaration).
-- *Declaration* includes:
-  - [*VarDeclarations*](../spec/declaration.html#VarDeclarations), which
-    declares one or more variables with a
-    [*Type*](../spec/type.html#Type)
-  - [*FuncDeclaration*](../spec/function.html#FuncDeclaration), which
-    can have a [*BlockStatement*](../spec/statement.html#BlockStatement)
+- *Declaration* includes
+  [*VarDeclarations*](../spec/declaration.html#VarDeclarations),
+  [*FuncDeclaration*](../spec/function.html#FuncDeclaration) and
+  [*AggregateDeclaration*](../spec/declaration.html#AggregateDeclaration)
+  (e.g. class and struct declarations).
+
+**Note:** Many nodes are omitted from these diagrams.
+
+<img src="../images/declaration.svg" id="conversions"
+alt="Declaration sub nodes" />
+
+- *VarDeclarations* declares one or more variables with a
+  [*Type*](../spec/type.html#Type).
+- Each concrete *AggregateDeclaration* has *DeclDef* members.
+- *FuncDeclaration* can have a
+  [*BlockStatement*](../spec/statement.html#BlockStatement).
 - *BlockStatement* can have
   [*Statement*](../spec/statement.html#Statement)s.
-- *Statement* includes:
-  - *BlockStatement*
-  - [*DeclarationStatement*](../spec/statement.html#DeclarationStatement),
-    which has a *Declaration*
-  - [*ExpressionStatement*](../spec/statement.html#ExpressionStatement),
-    which has an [*Expression*](../spec/expression.html#Expression)
+- *Statement* includes *BlockStatement*,
+  [*DeclarationStatement*](../spec/statement.html#DeclarationStatement),
+  [*ExpressionStatement*](../spec/statement.html#ExpressionStatement)
+  and control-flow statements.
 
-::: {.spec-boxes .note}
+<img src="../images/statement.svg" id="conversions"
+alt="Statement sub nodes" />
+
+- *DeclarationStatement* has a *Declaration*.
+- *ExpressionStatement* has an
+  [*Expression*](../spec/expression.html#Expression).
+- *Expression* includes
+  [*PrimaryExpression*](../spec/expression.html#PrimaryExpression),
+  [*AssignExpression*](../spec/expression.html#AssignExpression) and
+  [*PostfixExpression*](../spec/expression.html#PostfixExpression) (e.g.
+  for a function call).
+
+<img src="../images/expression.svg" id="conversions"
+alt="Expression sub nodes" />
+
+- *PrimaryExpression* includes
+  [*Identifier*](../spec/lex.html#Identifier) and
+  [*LiteralExpression*](../spec/expression.html#LiteralExpression).
+- *AssignExpression* and *PostfixExpression* each have at least one kind
+  of *Expression*.
+- Every *Expression* has a [*Type*](../spec/type.html#Type).
+
 **Note:** The remainder of this page is auto-generated, see the other
 pages for semantic details.
-:::
 
+## Modules
 
-``` {.bnf .notranslate}
+``` bnf
 Module:
     ModuleDeclaration
     ModuleDeclaration DeclDefs
@@ -63,7 +91,7 @@ EmptyDeclaration:
     ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ModuleDeclaration:
     ModuleAttributesopt module ModuleFullyQualifiedName ;
 
@@ -83,7 +111,7 @@ ModuleName:
     Identifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Packages:
     PackageName
     Packages . PackageName
@@ -92,7 +120,7 @@ PackageName:
     Identifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ImportDeclaration:
     import ImportList ;
     static import ImportList ;
@@ -121,13 +149,14 @@ ModuleAliasIdentifier:
     Identifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MixinDeclaration:
     mixin ( ArgumentList ) ;
 ```
 
+## Declarations
 
-``` {.bnf .notranslate}
+``` bnf
 Declaration:
     FuncDeclaration
     VarDeclarations
@@ -144,7 +173,7 @@ Declaration:
     TemplateMixin
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AggregateDeclaration:
     ClassDeclaration
     InterfaceDeclaration
@@ -152,24 +181,24 @@ AggregateDeclaration:
     UnionDeclaration
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 VarDeclarations:
     StorageClassesopt BasicType TypeSuffixesopt IdentifierInitializers ;
     AutoDeclaration
 
-IdentifierInitializers: 
+IdentifierInitializers:
     IdentifierInitializer
     IdentifierInitializer , IdentifierInitializers
 
-IdentifierInitializer: 
+IdentifierInitializer:
     Identifier
     Identifier TemplateParametersopt = Initializer
 
-Declarator: 
+Declarator:
     TypeSuffixesopt Identifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 StorageClasses:
     StorageClass
     StorageClass StorageClasses
@@ -199,7 +228,7 @@ StorageClass:
     ref
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Initializer:
     VoidInitializer
     NonVoidInitializer
@@ -210,12 +239,12 @@ NonVoidInitializer:
     AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 VoidInitializer:
     void
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AutoDeclaration:
     StorageClasses AutoAssignments ;
 
@@ -227,7 +256,7 @@ AutoAssignment:
     Identifier TemplateParametersopt = Initializer
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AliasDeclaration:
     alias StorageClassesopt BasicType TypeSuffixesopt Identifiers ;
     alias StorageClassesopt BasicType FuncDeclarator ;
@@ -247,20 +276,21 @@ AliasAssignment:
     Identifier TemplateParametersopt = StorageClassesopt Type Parameters MemberFunctionAttributesopt
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AliasAssign:
     Identifier = Type
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AliasReassignment:
     Identifier = StorageClassesopt Type
     Identifier = FunctionLiteral
     Identifier = StorageClassesopt BasicType Parameters MemberFunctionAttributesopt
 ```
 
+## Types
 
-``` {.bnf .notranslate}
+``` bnf
 Type:
     TypeCtorsopt BasicType TypeSuffixesopt
 
@@ -338,19 +368,20 @@ QualifiedIdentifier:
     Identifier [ AssignExpression ] . QualifiedIdentifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Typeof:
     typeof ( Expression )
     typeof ( return )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MixinType:
     mixin ( ArgumentList )
 ```
 
+## Attributes
 
-``` {.bnf .notranslate}
+``` bnf
 AttributeSpecifier:
     Attribute :
     Attribute DeclarationBlock
@@ -374,6 +405,7 @@ Attribute:
     override
     ref
     return
+    __rvalue
     scope
     shared
     static
@@ -402,7 +434,7 @@ DeclarationBlock:
     { DeclDefsopt }
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 LinkageAttribute:
     extern ( LinkageType )
     extern ( C ++ , )
@@ -425,20 +457,20 @@ NamespaceList:
     ConditionalExpression , NamespaceList
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AlignAttribute:
     align ( default )
     align
     align ( AssignExpression )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 DeprecatedAttribute:
     deprecated
     deprecated ( AssignExpression )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 VisibilityAttribute:
     export
     package
@@ -448,7 +480,7 @@ VisibilityAttribute:
     public
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 UserDefinedAttribute:
     @ ( TemplateArgumentList )
     @ TemplateSingleArgument
@@ -457,8 +489,9 @@ UserDefinedAttribute:
     @ TemplateInstance ( NamedArgumentListopt )
 ```
 
+## Pragmas
 
-``` {.bnf .notranslate}
+``` bnf
 PragmaDeclaration:
     Pragma ;
     Pragma DeclarationBlock
@@ -472,19 +505,20 @@ Pragma:
     pragma ( Identifier , ArgumentList )
 ```
 
+## Expressions
 
-``` {.bnf .notranslate}
+``` bnf
 Expression:
     CommaExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 CommaExpression:
     AssignExpression
     CommaExpression , AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AssignExpression:
     ConditionalExpression
     ConditionalExpression = AssignExpression
@@ -503,43 +537,43 @@ AssignExpression:
     ConditionalExpression ^^= AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ConditionalExpression:
     OrOrExpression
     OrOrExpression ? Expression : ConditionalExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 OrOrExpression:
     AndAndExpression
     OrOrExpression || AndAndExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AndAndExpression:
     OrExpression
     AndAndExpression && OrExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 OrExpression:
     XorExpression
     OrExpression | XorExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 XorExpression:
     AndExpression
     XorExpression ^ AndExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AndExpression:
     CmpExpression
     AndExpression & CmpExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 CmpExpression:
     EqualExpression
     IdentityExpression
@@ -548,19 +582,19 @@ CmpExpression:
     ShiftExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 EqualExpression:
     ShiftExpression == ShiftExpression
     ShiftExpression != ShiftExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 IdentityExpression:
     ShiftExpression is ShiftExpression
     ShiftExpression ! is ShiftExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 RelExpression:
     ShiftExpression < ShiftExpression
     ShiftExpression <= ShiftExpression
@@ -568,13 +602,13 @@ RelExpression:
     ShiftExpression >= ShiftExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 InExpression:
     ShiftExpression in ShiftExpression
     ShiftExpression ! in ShiftExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ShiftExpression:
     AddExpression
     ShiftExpression << AddExpression
@@ -582,7 +616,7 @@ ShiftExpression:
     ShiftExpression >>> AddExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AddExpression:
     MulExpression
     AddExpression + MulExpression
@@ -590,7 +624,7 @@ AddExpression:
     AddExpression ~ MulExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MulExpression:
     UnaryExpression
     MulExpression * UnaryExpression
@@ -598,7 +632,7 @@ MulExpression:
     MulExpression % UnaryExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 UnaryExpression:
     & UnaryExpression
     ++ UnaryExpression
@@ -614,39 +648,39 @@ UnaryExpression:
     PowExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ComplementExpression:
     ~ UnaryExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 DeleteExpression:
     delete UnaryExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 CastExpression:
     cast ( Type ) UnaryExpression
     CastQual
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 CastQual:
     cast ( TypeCtorsopt ) UnaryExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ThrowExpression:
     throw AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 PowExpression:
     PostfixExpression
     PostfixExpression ^^ UnaryExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 PostfixExpression:
     PrimaryExpression
     PostfixExpression . Identifier
@@ -660,7 +694,7 @@ PostfixExpression:
     PostfixExpression SliceOperation
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ArgumentList:
     AssignExpression
     AssignExpression ,
@@ -676,12 +710,12 @@ NamedArgument:
     AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 IndexOperation:
     [ ArgumentList ]
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SliceOperation:
     [ ]
     [ Slice ]
@@ -694,7 +728,7 @@ Slice:
     AssignExpression .. AssignExpression , Slice
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 PrimaryExpression:
     Identifier
     . Identifier
@@ -735,12 +769,12 @@ LiteralExpression:
     FunctionLiteral
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ArrayLiteral:
     [ ArgumentListopt ]
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AssocArrayLiteral:
     [ KeyValuePairs ]
 
@@ -758,7 +792,7 @@ ValueExpression:
     AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 FunctionLiteral:
     function RefOrAutoRefopt BasicTypeWithSuffixesopt ParameterWithAttributesopt FunctionLiteralBody
     delegate RefOrAutoRefopt BasicTypeWithSuffixesopt ParameterWithMemberAttributesopt FunctionLiteralBody
@@ -784,7 +818,7 @@ RefOrAutoRef:
     auto ref
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AssertExpression:
     assert ( AssertArguments )
 
@@ -795,17 +829,17 @@ AssertArguments:
     AssignExpression , AssignExpression ,
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MixinExpression:
     mixin ( ArgumentList )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ImportExpression:
     import ( AssignExpression )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 NewExpression:
     new Type
     new Type [ AssignExpression ]
@@ -813,13 +847,13 @@ NewExpression:
     NewAnonClassExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TypeidExpression:
     typeid ( Type )
     typeid ( Expression )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 IsExpression:
     is ( Type )
     is ( Type : TypeSpecialization )
@@ -831,7 +865,6 @@ IsExpression:
     is ( Type Identifier == TypeSpecialization )
     is ( Type Identifier : TypeSpecialization , TemplateParameterList )
     is ( Type Identifier == TypeSpecialization , TemplateParameterList )
-
 
 TypeSpecialization:
     Type
@@ -851,12 +884,12 @@ TypeSpecialization:
     package
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 RvalueExpression:
     __rvalue ( AssignExpression )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SpecialKeyword:
     __FILE__
     __FILE_FULL_PATH__
@@ -866,8 +899,9 @@ SpecialKeyword:
     __PRETTY_FUNCTION__
 ```
 
+## Statements
 
-``` {.bnf .notranslate}
+``` bnf
 Statement:
     EmptyStatement
     NonEmptyStatement
@@ -923,24 +957,24 @@ NonEmptyStatementNoCaseNoDefault:
     ImportDeclaration
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ScopeStatement:
     NonEmptyStatement
     BlockStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ScopeBlockStatement:
     BlockStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 LabeledStatement:
     Identifier :
     Identifier : Statement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 BlockStatement:
     { }
     { StatementList }
@@ -950,17 +984,17 @@ StatementList:
     Statement StatementList
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ExpressionStatement:
     Expression ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 DeclarationStatement:
     StorageClassesopt Declaration
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 IfStatement:
     if ( IfCondition ) ThenStatement
     if ( IfCondition ) ThenStatement else ElseStatement
@@ -987,17 +1021,17 @@ ElseStatement:
     ScopeStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 WhileStatement:
     while ( IfCondition ) ScopeStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 DoStatement:
     do ScopeStatement  while ( Expression ) ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ForStatement:
     for ( Initialize Testopt ; Incrementopt ) ScopeStatement
 
@@ -1012,7 +1046,7 @@ Increment:
     Expression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AggregateForeach:
     Foreach ( ForeachTypeList ; ForeachAggregate )
 
@@ -1046,19 +1080,7 @@ ForeachAggregate:
     Expression
 ```
 
-``` {.bnf .notranslate}
-OpApplyDeclaration:
-    int opApply ( scope int delegate ( OpApplyParameters ) dg ) ;
-
-OpApplyParameters:
-    OpApplyParameter
-    OpApplyParameter, OpApplyParameters
-
-OpApplyParameter:
-    ForeachTypeAttributesopt BasicType Declarator
-```
-
-``` {.bnf .notranslate}
+``` bnf
 RangeForeach:
     Foreach ( ForeachType ; LwrExpression .. UprExpression )
 
@@ -1072,7 +1094,7 @@ ForeachRangeStatement:
     RangeForeach ScopeStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SwitchStatement:
     switch ( IfCondition ) ScopeStatement
 
@@ -1095,7 +1117,7 @@ StatementNoCaseNoDefault:
     ScopeBlockStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 CaseRangeStatement:
     case FirstExp : .. case LastExp : ScopeStatementListopt
 
@@ -1106,27 +1128,27 @@ LastExp:
     AssignExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 FinalSwitchStatement:
     final switch ( IfCondition ) ScopeStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ContinueStatement:
     continue Identifieropt ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 BreakStatement:
     break Identifieropt ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ReturnStatement:
     return Expressionopt ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 GotoStatement:
     goto Identifier ;
     goto default ;
@@ -1134,20 +1156,20 @@ GotoStatement:
     goto case Expression ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 WithStatement:
     with ( Expression ) ScopeStatement
     with ( Symbol ) ScopeStatement
     with ( TemplateInstance ) ScopeStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SynchronizedStatement:
     synchronized ScopeStatement
     synchronized ( Expression ) ScopeStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TryStatement:
     try ScopeStatement Catches
     try ScopeStatement Catches FinallyStatement
@@ -1167,14 +1189,14 @@ FinallyStatement:
     finally NoScopeNonEmptyStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ScopeGuardStatement:
     scope ( exit ) NonEmptyOrScopeBlockStatement
     scope ( success ) NonEmptyOrScopeBlockStatement
     scope ( failure ) NonEmptyOrScopeBlockStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AsmStatement:
     asm FunctionAttributesopt { AsmInstructionListopt }
 
@@ -1183,13 +1205,14 @@ AsmInstructionList:
     AsmInstruction ; AsmInstructionList
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MixinStatement:
     mixin ( ArgumentList ) ;
 ```
 
+## Arrays
 
-``` {.bnf .notranslate}
+``` bnf
 ArrayInitializer:
     [ ArrayElementInitializersopt ]
 
@@ -1203,8 +1226,9 @@ ArrayElementInitializer:
     AssignExpression : NonVoidInitializer
 ```
 
+## Structs and Unions
 
-``` {.bnf .notranslate}
+``` bnf
 StructDeclaration:
     struct Identifier ;
     struct Identifier AggregateBody
@@ -1215,7 +1239,7 @@ AnonStructDeclaration:
     struct AggregateBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 UnionDeclaration:
     union Identifier ;
     union Identifier AggregateBody
@@ -1226,12 +1250,12 @@ AnonUnionDeclaration:
     union AggregateBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AggregateBody:
     { DeclDefsopt }
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 StructInitializer:
     { StructMemberInitializersopt }
 
@@ -1245,27 +1269,28 @@ StructMemberInitializer:
     Identifier : NonVoidInitializer
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Postblit:
     this ( this ) MemberFunctionAttributesopt FunctionBody
     this ( this ) MemberFunctionAttributesopt MissingFunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Invariant:
     invariant ( ) BlockStatement
     invariant BlockStatement
     invariant ( AssertArguments ) ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AliasThis:
     alias Identifier this ;
     alias this = Identifier ;
 ```
 
+## Classes
 
-``` {.bnf .notranslate}
+``` bnf
 ClassDeclaration:
     class Identifier ;
     class Identifier BaseClassListopt AggregateBody
@@ -1286,50 +1311,50 @@ Interface:
     BasicType
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Constructor:
     this Parameters MemberFunctionAttributesopt FunctionBody
     this Parameters MemberFunctionAttributesopt MissingFunctionBody
     ConstructorTemplate
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Destructor:
     ~ this ( ) MemberFunctionAttributesopt FunctionBody
     ~ this ( ) MemberFunctionAttributesopt MissingFunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 StaticConstructor:
     static this ( ) MemberFunctionAttributesopt FunctionBody
     static this ( ) MemberFunctionAttributesopt MissingFunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 StaticDestructor:
     static ~ this ( ) MemberFunctionAttributesopt FunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SharedStaticConstructor:
     shared static this ( ) MemberFunctionAttributesopt FunctionBody
     shared static this ( ) MemberFunctionAttributesopt MissingFunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SharedStaticDestructor:
     shared static ~ this ( ) MemberFunctionAttributesopt FunctionBody
     shared static ~ this ( ) MemberFunctionAttributesopt MissingFunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Invariant:
     invariant ( ) BlockStatement
     invariant BlockStatement
     invariant ( AssertArguments ) ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 NewAnonClassExpression:
     new class ConstructorArgsopt AnonBaseClassListopt AggregateBody
 
@@ -1341,8 +1366,9 @@ AnonBaseClassList:
     SuperClassOrInterface , Interfaces
 ```
 
+## Interfaces
 
-``` {.bnf .notranslate}
+``` bnf
 InterfaceDeclaration:
     interface Identifier ;
     interface Identifier BaseInterfaceListopt AggregateBody
@@ -1352,8 +1378,9 @@ BaseInterfaceList:
     : Interfaces
 ```
 
+## Enums
 
-``` {.bnf .notranslate}
+``` bnf
 EnumDeclaration:
     enum Identifier EnumBody
     enum Identifier : EnumBaseType EnumBody
@@ -1385,7 +1412,7 @@ EnumMemberAttribute:
     @ disable
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AnonymousEnumDeclaration:
     enum : EnumBaseType { EnumMembers }
     enum { AnonymousEnumMembers }
@@ -1400,8 +1427,9 @@ AnonymousEnumMember:
     EnumMemberAttributesopt Type Identifier = AssignExpression
 ```
 
+## Functions
 
-``` {.bnf .notranslate}
+``` bnf
 FuncDeclaration:
     StorageClassesopt BasicType FuncDeclarator FunctionBody
     StorageClassesopt BasicType FuncDeclarator MissingFunctionBody
@@ -1418,7 +1446,7 @@ FuncDeclaratorSuffix:
     TemplateParameters Parameters MemberFunctionAttributesopt Constraintopt
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Parameters:
     ( ParameterListopt )
 
@@ -1466,7 +1494,7 @@ VariadicArgumentsAttribute:
     shared
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 FunctionAttributes:
     FunctionAttribute
     FunctionAttribute FunctionAttributes
@@ -1490,7 +1518,7 @@ MemberFunctionAttribute:
     FunctionAttribute
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 FunctionBody:
     SpecifiedFunctionBody
     ShortenedFunctionBody
@@ -1504,14 +1532,14 @@ ShortenedFunctionBody:
     InOutContractExpressionsopt => AssignExpression ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MissingFunctionBody:
     ;
     FunctionContractsopt InOutContractExpression ;
     FunctionContractsopt InOutStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 FunctionContracts:
     FunctionContract
     FunctionContract FunctionContracts
@@ -1533,7 +1561,7 @@ InOutStatement:
     OutStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 InContractExpression:
     in ( AssertArguments )
 
@@ -1541,7 +1569,7 @@ InStatement:
     in BlockStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 OutContractExpression:
     out ( ; AssertArguments )
     out ( Identifier ; AssertArguments )
@@ -1551,7 +1579,7 @@ OutStatement:
     out ( Identifier ) BlockStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 MainFunction:
     MainReturnDecl main() FunctionBody
     MainReturnDecl main(string[] Identifier) FunctionBody
@@ -1563,7 +1591,7 @@ MainReturnDecl:
     auto
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 CMainFunction:
     extern (C) MainReturnDecl main(CmainParametersopt) BlockStatement
 
@@ -1572,8 +1600,9 @@ CmainParameters:
     int Identifier, char** Identifier, char** Identifier
 ```
 
+## Templates
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateDeclaration:
     template Identifier TemplateParameters Constraintopt { DeclDefsopt }
 
@@ -1586,7 +1615,7 @@ TemplateParameterList:
     TemplateParameter , TemplateParameterList
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateInstance:
     Identifier TemplateArguments
 
@@ -1614,7 +1643,7 @@ TemplateSingleArgument:
     SpecialKeyword
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateArgument:
     Type
     AssignExpression
@@ -1631,7 +1660,7 @@ SymbolTail:
     TemplateInstance . SymbolTail
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateParameter:
     TemplateTypeParameter
     TemplateValueParameter
@@ -1640,7 +1669,7 @@ TemplateParameter:
     TemplateThisParameter
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateTypeParameter:
     Identifier TemplateTypeParameterSpecializationopt TemplateTypeParameterDefaultopt
 
@@ -1651,12 +1680,12 @@ TemplateTypeParameterDefault:
     = Type
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateThisParameter:
     this TemplateTypeParameter
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateValueParameter:
     BasicType Declarator TemplateValueParameterSpecializationopt TemplateValueParameterDefaultopt
 
@@ -1668,7 +1697,7 @@ TemplateValueParameterDefault:
     = SpecialKeyword
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateAliasParameter:
     alias Identifier TemplateAliasParameterSpecializationopt TemplateAliasParameterDefaultopt
     alias BasicType Declarator TemplateAliasParameterSpecializationopt TemplateAliasParameterDefaultopt
@@ -1682,12 +1711,12 @@ TemplateAliasParameterDefault:
     = ConditionalExpression
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateSequenceParameter:
     Identifier ...
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ClassTemplateDeclaration:
     class Identifier TemplateParameters ;
     class Identifier TemplateParameters Constraintopt BaseClassListopt AggregateBody
@@ -1707,19 +1736,20 @@ UnionTemplateDeclaration:
     union Identifier TemplateParameters Constraintopt AggregateBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 ConstructorTemplate:
     this TemplateParameters Parameters MemberFunctionAttributesopt Constraintopt FunctionBody
     this TemplateParameters Parameters MemberFunctionAttributesopt Constraintopt MissingFunctionBody
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Constraint:
     if ( Expression )
 ```
 
+## Template Mixins
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateMixinDeclaration:
     mixin template Identifier TemplateParameters Constraintopt { DeclDefsopt }
 
@@ -1738,8 +1768,9 @@ MixinQualifiedIdentifier:
     TemplateInstance . MixinQualifiedIdentifier
 ```
 
+## Conditional Compilation
 
-``` {.bnf .notranslate}
+``` bnf
 ConditionalDeclaration:
     Condition DeclarationBlock
     Condition DeclarationBlock else DeclarationBlock
@@ -1751,61 +1782,62 @@ ConditionalStatement:
     Condition NoScopeNonEmptyStatement else NoScopeNonEmptyStatement
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Condition:
     VersionCondition
     DebugCondition
     StaticIfCondition
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 VersionCondition:
     version ( Identifier )
     version ( unittest )
     version ( assert )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 VersionSpecification:
     version = Identifier ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 DebugCondition:
     debug
     debug ( Identifier )
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 DebugSpecification:
     debug = Identifier ;
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 StaticIfCondition:
     static if ( AssignExpression )
 ```
 
-``` {.bnf .notranslate}
-StaticForeach:
-    static AggregateForeach
-    static RangeForeach
-
+``` bnf
 StaticForeachDeclaration:
     StaticForeach DeclarationBlock
     StaticForeach : DeclDefsopt
 
 StaticForeachStatement:
     StaticForeach NoScopeNonEmptyStatement
+
+StaticForeach:
+    static AggregateForeach
+    static RangeForeach
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 StaticAssert:
     static assert ( ArgumentList ) ;
 ```
 
+## Traits
 
-``` {.bnf .notranslate}
+``` bnf
 TraitsExpression:
     __traits ( TraitsKeyword , TraitsArguments )
 
@@ -1888,14 +1920,16 @@ TraitsArgument:
     Type
 ```
 
+## Unit Tests
 
-``` {.bnf .notranslate}
+``` bnf
 UnitTest:
     unittest BlockStatement
 ```
 
+## D x86 Inline Assembler
 
-``` {.bnf .notranslate}
+``` bnf
 AsmStatement:
     asm FunctionAttributesopt { AsmInstructionListopt }
 
@@ -1904,7 +1938,7 @@ AsmInstructionList:
     AsmInstruction ; AsmInstructionList
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AsmInstruction:
     Identifier : AsmInstruction
     align IntegerExpression
@@ -1937,13 +1971,13 @@ Operands:
     Operand , Operands
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 IntegerExpression:
     IntegerLiteral
     Identifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Register:
     AL
     AH
@@ -2032,7 +2066,7 @@ Register:
     XMM7
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Register64:
     RAX
     RBX
@@ -2119,7 +2153,7 @@ Register64:
     YMM15
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Operand:
     AsmExp
 
@@ -2208,7 +2242,7 @@ DotIdentifier:
     FundamentalType . Identifier
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 AsmTypePrefix:
     near ptr
     far ptr
@@ -2218,7 +2252,7 @@ AsmTypePrefix:
     FundamentalType ptr
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 GccAsmStatement:
     asm FunctionAttributesopt { GccAsmInstructionList }
 
@@ -2232,46 +2266,45 @@ GccAsmInstruction:
     GccGotoAsmInstruction
 
 GccBasicAsmInstruction:
-    AssignExpression
+    GccAsmStringExpression
 
 GccExtAsmInstruction:
-    AssignExpression : GccAsmOperandsopt
-    AssignExpression : GccAsmOperandsopt : GccAsmOperandsopt
-    AssignExpression : GccAsmOperandsopt : GccAsmOperandsopt : GccAsmClobbersopt
+    GccAsmStringExpression : GccAsmOperandsopt
+    GccAsmStringExpression : GccAsmOperandsopt : GccAsmOperandsopt
+    GccAsmStringExpression : GccAsmOperandsopt : GccAsmOperandsopt : GccAsmClobbersopt
 
 GccGotoAsmInstruction:
-    AssignExpression : : GccAsmOperandsopt : GccAsmClobbersopt : GccAsmGotoLabelsopt
+    GccAsmStringExpression : : GccAsmOperandsopt : GccAsmClobbersopt : GccAsmGotoLabelsopt
+
+GccAsmStringExpression:
+    StringLiteral
+    ( ConditionalExpression )
 
 GccAsmOperands:
-    GccSymbolicNameopt StringLiteral ( AssignExpression )
-    GccSymbolicNameopt StringLiteral ( AssignExpression ) , GccAsmOperands
+    GccSymbolicNameopt GccAsmStringExpression ( AssignExpression )
+    GccSymbolicNameopt GccAsmStringExpression ( AssignExpression ) , GccAsmOperands
 
 GccSymbolicName:
     [ Identifier ]
 
 GccAsmClobbers:
-    StringLiteral
-    StringLiteral , GccAsmClobbers
+    GccAsmStringExpression
+    GccAsmStringExpression , GccAsmClobbers
 
 GccAsmGotoLabels:
     Identifier
     Identifier , GccAsmGotoLabels
 ```
 
+## Application Binary Interface
 
-``` {.bnf .notranslate}
-NamedCharacterEntity:
-    & Identifier ;
-```
-
-
-``` {.bnf .notranslate}
+``` bnf
 MangledName:
     _D QualifiedName Type
     _D QualifiedName Z        // Internal
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 QualifiedName:
     SymbolFunctionName
     SymbolFunctionName QualifiedName
@@ -2282,7 +2315,7 @@ SymbolFunctionName:
     SymbolName M TypeModifiersopt TypeFunctionNoReturn
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 SymbolName:
     LName
     TemplateInstanceName
@@ -2290,7 +2323,7 @@ SymbolName:
     0                         // anonymous symbols
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateInstanceName:
     TemplateID LName TemplateArgs Z
 
@@ -2307,7 +2340,7 @@ TemplateArg:
     H TemplateArgX
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TemplateArgX:
     T Type
     V Type Value
@@ -2315,7 +2348,7 @@ TemplateArgX:
     X Number ExternallyMangledName
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Values:
     Value
     Value Values
@@ -2361,7 +2394,7 @@ CharWidth:
     d
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Name:
     Namestart
     Namestart Namechars
@@ -2379,7 +2412,7 @@ Namechars:
     Namechar Namechars
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 LName:
     Number Name
     Number __S Number    // function-local parent symbols
@@ -2401,7 +2434,7 @@ Digit:
     9
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 TypeBackRef:
     Q NumberBackRef
 
@@ -2413,7 +2446,7 @@ NumberBackRef:
     upper-case-letter NumberBackRef
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 Type:
     TypeModifiersopt TypeX
     TypeBackRef
@@ -2526,7 +2559,7 @@ FuncAttr:
     FuncAttrLive
 ```
 
-``` {.bnf .notranslate}
+``` bnf
 FuncAttrPure:
     Na
 
@@ -2678,8 +2711,9 @@ TypeTuple:
     B Parameters Z
 ```
 
+## ImportC
 
-``` {.bnf .notranslate}
+``` bnf
 EnumDeclaration:
     enum Identifier : EnumBaseType EnumBody
 

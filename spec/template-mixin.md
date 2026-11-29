@@ -1,8 +1,10 @@
 # Template Mixins
 
-A *TemplateMixin* takes an arbitrary set of declarations from the body of a *TemplateDeclaration* and inserts them into the current context.
+A *TemplateMixin* takes an arbitrary set of declarations from the body
+of a [*TemplateDeclaration*](../spec/template.html#TemplateDeclaration)
+and inserts them into the current context.
 
-```bnf
+``` bnf
 TemplateMixinDeclaration:
     mixin template Identifier TemplateParameters Constraintopt { DeclDefsopt }
 
@@ -21,13 +23,25 @@ MixinQualifiedIdentifier:
     TemplateInstance . MixinQualifiedIdentifier
 ```
 
-A *TemplateMixin* can occur in declaration lists of modules, classes, structs, unions, or as a statement. *MixinTemplateName* must refer to a *TemplateDeclaration* or *TemplateMixinDeclaration*. If the *TemplateDeclaration* requires no parameters, *TemplateArguments* can be omitted.
+A *TemplateMixin* can occur in declaration lists of modules, classes,
+structs, unions, or as a statement. *MixinTemplateName* must refer to a
+*TemplateDeclaration* or *TemplateMixinDeclaration*. If the
+*TemplateDeclaration* requires no parameters, *TemplateArguments* can be
+omitted.
 
-Unlike a template instantiation, a template mixin's body is evaluated within the scope where the mixin appears, not where the template declaration is defined. It is analogous to cutting and pasting the body of the template into the location of the mixin into a nested scope. It is useful for injecting parameterized 'boilerplate' code, as well as for creating templated nested functions, which is not always possible with template instantiations.
+Unlike a [template
+instantiation](../spec/template.html#instantiation_scope), a template
+mixin's body is evaluated within the scope where the mixin appears, not
+where the template declaration is defined. It is analogous to cutting
+and pasting the body of the template into the location of the mixin into
+a [nested scope](#mixin_scope). It is useful for injecting parameterized
+‘boilerplate’ code, as well as for creating templated nested functions,
+which is not always possible with template instantiations.
 
-A *TemplateMixinDeclaration* is the same as a *TemplateDeclaration*, but can not be instantiated outside of a *TemplateMixin*.
+A *TemplateMixinDeclaration* is the same as a *TemplateDeclaration*, but
+can not be instantiated outside of a *TemplateMixin*.
 
-```d
+``` d_code
 int y = 3;
 
 mixin template Foo()
@@ -43,7 +57,7 @@ void test()
 }
 ```
 
-```d
+``` d_code
 import std.stdio : writeln;
 
 mixin template Foo()
@@ -79,9 +93,11 @@ void main()
 }
 ```
 
-Mixins can be parameterized:
+## Mixin Parameters
 
-```d
+Mixins can be [parameterized](../spec/template.html#parameters):
+
+``` d_code
 mixin template Foo(T)
 {
     T x = 5;
@@ -90,9 +106,10 @@ mixin template Foo(T)
 mixin Foo!(int);           // create x of type int
 ```
 
-Mixins can parameterize symbols using alias parameters:
+Mixins can parameterize symbols using [alias
+parameters](../spec/template.html#aliasparameters):
 
-```d
+``` d_code
 mixin template Foo(alias b)
 {
     int abc() { return b; }
@@ -106,11 +123,14 @@ void test()
 }
 ```
 
-## Example: Duff's Device
+### Example
 
-This example uses a mixin to implement a generic Duff's device for an arbitrary statement. A nested function is generated as well as a delegate literal, these can be inlined by the compiler:
+This example uses a mixin to implement a generic Duff's device for an
+arbitrary statement (in this case, the arbitrary statement is in bold).
+A nested function is generated as well as a delegate literal, these can
+be inlined by the compiler:
 
-```d
+``` d_code
 import std.stdio : writeln;
 
 mixin template duffs_device(alias low, alias high, alias fun)
@@ -144,5 +164,225 @@ void main()
 
     mixin duffs_device!(i, j, delegate { writeln("foo"); });
     duff_loop();  // executes foo() 10 times
+}
+```
+
+## Mixin Scope
+
+The declarations in a mixin are placed in a nested scope and then
+‘imported’ into the surrounding scope. If the name of a declaration in a
+mixin is the same as a declaration in the surrounding scope, the
+surrounding declaration overrides the mixin one:
+
+``` d_code
+import std.stdio : writeln;
+
+int x = 3;
+
+mixin template Foo()
+{
+    int x = 5;
+    int y = 5;
+}
+
+mixin Foo;
+int y = 3;
+
+void main()
+{
+    writeln("x = ", x);  // prints 3
+    writeln("y = ", y);  // prints 3
+}
+```
+
+A mixin has its own scope, even if a declaration is overridden by the
+enclosing one:
+
+``` d_code
+import std.stdio : writeln;
+
+int x = 4;
+
+mixin template Foo()
+{
+    int x = 5;
+    int bar() { return x; }
+}
+
+mixin Foo;
+
+void main()
+{
+    writeln("x = ", x);         // prints 4
+    writeln("bar() = ", bar()); // prints 5
+}
+```
+
+If two different mixins are put in the same scope, and each define a
+declaration with the same name, there is an ambiguity error when the
+declaration is referenced:
+
+``` d_code
+import std.stdio : writeln;
+
+mixin template Foo()
+{
+    int x = 5;
+    void func(int x) { }
+}
+
+mixin template Bar()
+{
+    int x = 4;
+    void func(long x) { }
+}
+
+mixin Foo;
+mixin Bar;
+
+void main()
+{
+    writeln("x = ", x);    // error, x is ambiguous
+    func(1);               // error, func is ambiguous
+}
+```
+
+The call to
+`func()` is
+ambiguous because
+`Foo.func` and
+`Bar.func` are
+in different scopes.
+
+### Resolving Ambiguities
+
+If a mixin has an *Identifier*, it can be used to disambiguate between
+conflicting symbols:
+
+``` d_code
+import std.stdio : writeln;
+
+int x = 6;
+
+mixin template Foo()
+{
+    int x = 5;
+    int y = 7;
+    void func() { }
+}
+
+mixin template Bar()
+{
+    int x = 4;
+    void func() { }
+}
+
+mixin Foo F;
+mixin Bar B;
+
+void main()
+{
+    writeln("y = ", y);     // prints 7
+    writeln("x = ", x);     // prints 6
+    writeln("F.x = ", F.x); // prints 5
+    writeln("B.x = ", B.x); // prints 4
+    F.func();                  // calls Foo.func
+    B.func();                  // calls Bar.func
+}
+```
+
+Alias declarations can be used to form an [overload
+set](../spec/function.html#overload-sets) of functions declared in
+different mixins:
+
+``` d_code
+mixin template Foo()
+{
+    void func(int x) {  }
+}
+
+mixin template Bar()
+{
+    void func(long x) {  }
+}
+
+mixin Foo!() F;
+mixin Bar!() B;
+
+alias func = F.func;
+alias func = B.func;
+
+void main()
+{
+    func(1);  // calls B.func
+    func(1L); // calls F.func
+}
+```
+
+## Aggregate Type Mixins
+
+### Mixin Virtual Functions
+
+Mixins can add virtual functions to a class:
+
+``` d_code
+import std.stdio : writeln;
+
+mixin template Foo()
+{
+    void func() { writeln("Foo.func()"); }
+}
+
+class Bar
+{
+    mixin Foo;
+}
+
+class Code : Bar
+{
+    override void func() { writeln("Code.func()"); }
+}
+
+void main()
+{
+    Bar b = new Bar();
+    b.func();      // calls Foo.func()
+
+    b = new Code();
+    b.func();      // calls Code.func()
+}
+```
+
+### Mixin Destructors
+
+An aggregate type can mixin additional destructors. Destructors are run
+in the opposite order to declaration order.
+
+``` d_code
+import std.stdio;
+
+mixin template addNewDtor()
+{
+    ~this()
+    {
+        writeln("Mixin dtor");
+    }
+}
+
+struct S
+{
+    ~this()
+    {
+        writeln("Struct dtor");
+    }
+
+    mixin addNewDtor;
+}
+
+void main()
+{
+    S s;
+    // prints `Mixin dtor`
+    // prints `Struct dtor`
 }
 ```

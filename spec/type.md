@@ -1,235 +1,981 @@
 # Types
 
-D is statically typed. Every expression has a type. Types constrain the values an expression can hold, and determine the semantics of operations on those values.
+## Grammar
 
-Types are categorized as:
-- **Basic Data Types**: Leaf types (integers, floats, characters, void).
-- **Derived Data Types**: Build on leaf types (pointers, arrays, delegates, functions).
-- **User-Defined Types**: Aggregates of basic and derived types (enums, structs, classes, interfaces).
+D is statically typed. Every expression has a type. Types constrain the
+values an expression can hold, and determine the semantics of operations
+on those values.
+
+``` bnf
+Type:
+    TypeCtorsopt BasicType TypeSuffixesopt
+
+TypeCtors:
+    TypeCtor
+    TypeCtor TypeCtors
+
+TypeCtor:
+    const
+    immutable
+    inout
+    shared
+
+BasicType:
+    FundamentalType
+    . QualifiedIdentifier
+    QualifiedIdentifier
+    Typeof
+    Typeof . QualifiedIdentifier
+    TypeCtor ( Type )
+    Vector
+    TraitsExpression
+    MixinType
+
+Vector:
+    __vector ( VectorBaseType )
+
+VectorBaseType:
+    Type
+
+FundamentalType:
+    bool
+    byte
+    ubyte
+    short
+    ushort
+    int
+    uint
+    long
+    ulong
+    cent
+    ucent
+    char
+    wchar
+    dchar
+    float
+    double
+    real
+    ifloat
+    idouble
+    ireal
+    cfloat
+    cdouble
+    creal
+    void
+
+TypeSuffixes:
+    TypeSuffix TypeSuffixesopt
+
+TypeSuffix:
+    *
+    [ ]
+    [ AssignExpression ]
+    [ AssignExpression .. AssignExpression ]
+    [ Type ]
+    delegate Parameters MemberFunctionAttributesopt
+    function Parameters FunctionAttributesopt
+
+QualifiedIdentifier:
+    Identifier
+    Identifier . QualifiedIdentifier
+    TemplateInstance
+    TemplateInstance . QualifiedIdentifier
+    Identifier [ AssignExpression ]
+    Identifier [ AssignExpression ] . QualifiedIdentifier
+```
+
+- [Basic Data Types](#basic-data-types) are leaf types.
+- [Derived Data Types](#derived-data-types) build on leaf types.
+- [User-Defined Types](#user-defined-types) are aggregates of basic and
+  derived types.
 
 ## Basic Data Types
 
-| Keyword | Default Initializer | Description |
-|---------|---------------------|-------------|
-| `void` | no default initializer | `void` has no value |
-| `bool` | `false` | boolean value |
-| `byte` | `0` | signed 8 bits |
-| `ubyte` | `0u` | unsigned 8 bits |
-| `short` | `0` | signed 16 bits |
-| `ushort` | `0u` | unsigned 16 bits |
-| `int` | `0` | signed 32 bits |
-| `uint` | `0u` | unsigned 32 bits |
-| `long` | `0L` | signed 64 bits |
-| `ulong` | `0uL` | unsigned 64 bits |
-| `float` | `float.nan` | 32 bit floating point |
-| `double` | `double.nan` | 64 bit floating point |
-| `real` | `real.nan` | largest floating point size available |
-| `char` | `'\xFF'` | unsigned 8 bit (UTF-8 code unit) |
-| `wchar` | `'\uFFFF'` | unsigned 16 bit (UTF-16 code unit) |
-| `dchar` | `'\U0000FFFF'` | unsigned 32 bit (UTF-32 code unit) |
+| **Keyword**                                                               | **Default Initializer (`.init`)** | **Description**                                                               |
+|---------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| [`void`](#void) | no default initializer                                                                      | `void` has no value |
+| [`bool`](#bool) | `false`                           | boolean value                                                                 |
+| `byte`          | `0`                               | signed 8 bits                                                                 |
+| `ubyte`         | `0u`                              | unsigned 8 bits                                                               |
+| `short`         | `0`                               | signed 16 bits                                                                |
+| `ushort`        | `0u`                              | unsigned 16 bits                                                              |
+| `int`           | `0`                               | signed 32 bits                                                                |
+| `uint`          | `0u`                              | unsigned 32 bits                                                              |
+| `long`          | `0L`                              | signed 64 bits                                                                |
+| `ulong`         | `0uL`                             | unsigned 64 bits                                                              |
+| ~~`cent`~~      | `0`                               | signed 128 bits                                                               |
+| ~~`ucent`~~     | `0u`                              | unsigned 128 bits                                                             |
+| `float`         | `float.nan`                       | 32 bit floating point                                                         |
+| `double`        | `double.nan`                      | 64 bit floating point                                                         |
+| `real`          | `real.nan`                        | largest floating point size available                                         |
+| ~~`ifloat`~~    | `float.nan*1.0i`                 | imaginary float                                                               |
+| ~~`idouble`~~   | `double.nan*1.0i`                | imaginary double                                                              |
+| ~~`ireal`~~     | `real.nan*1.0i`                  | imaginary real                                                                |
+| ~~`cfloat`~~    | `float.nan+float.nan*1.0i`       | a complex number of two float values                                          |
+| ~~`cdouble`~~   | `double.nan+double.nan*1.0i`     | complex double                                                                |
+| ~~`creal`~~     | `real.nan+real.nan*1.0i`         | complex real                                                                  |
+| `char`          | `'\xFF'`                          | unsigned 8 bit (UTF-8 code unit)                                              |
+| `wchar`         | `'\uFFFF'`                        | unsigned 16 bit (UTF-16 code unit)                                            |
+| `dchar`         | `'\U0000FFFF'`                    | unsigned 32 bit (UTF-32 code unit)                                            |
 
-**Notes:**
-- `real` has at least the range and precision of `double`. On x86 CPUs it is often 80-bit.
-- `cent` and `ucent` (128-bit integers) are deprecated.
-- Complex and imaginary types (`ifloat`, `cfloat`, etc.) are deprecated in favor of `std.complex.Complex`.
+Basic Data Types
+
+Endianness of basic types is part of the
+[ABI](../spec/abi.html#endianness)
+
+**Implementation Defined:** The real floating point type has at least
+the range and precision of the
+`double` type.
+On x86 CPUs it is often implemented as the 80 bit Extended Real type
+supported by the x86 FPU.
+
+**Note:** 128-bit integer types
+`cent` and
+`ucent` [have
+been deprecated](../deprecate.html#128-bit%20integer%20types).
+
+**Note:** Complex and imaginary types
+`ifloat`,
+`idouble`,
+`ireal`,
+`cfloat`,
+`cdouble`, and
+`creal` [have
+been deprecated](../deprecate.html#Imaginary%20and%20complex%20types) in
+favor of
+`std.complex.Complex`.
 
 ## Derived Data Types
 
-Derived types include:
-- **Pointers**: `T*`
-- **Static Arrays**: `T[n]`
-- **Dynamic Arrays**: `T[]`
-- **Associative Arrays**: `T[K]`
-- **Function Types**: `Type function(Parameters)`
-- **Delegate Types**: `Type delegate(Parameters)`
+- Pointers
+- [Static Arrays](../spec/arrays.html#static-arrays)
+- [Dynamic Arrays](../spec/arrays.html#dynamic-arrays)
+- [Associative Arrays](../spec/hash-map.html)
+- [Function Types](#functions)
+- [Delegate Types](#delegates)
+- [Type Sequences](../spec/template.html#homogeneous_sequences)
 
-```d
-int* p;          // pointer
-int[2] sa;       // static array
-int[] da;        // dynamic array/slice
-int[string] aa;  // associative array
+``` d_code
+int* p; // pointer
+int[2] sa; // static array
+int[] da; // dynamic array/slice
+
+int[string] aa; // associative array
 void function() fp; // function pointer
+
+import std.meta : AliasSeq;
+AliasSeq!(int, string) tsi; // type sequence instance
 ```
 
 ### Pointers
 
-A pointer to type `T` holds an address of an object of type `T`. Access the value with the `*` dereference operator. A pointer defaults to `null`.
+A pointer value is a memory address. A pointer to type
+`T` has a
+value which is a reference to an instance of type
+`T`. It is
+commonly called a *pointer to T* and its type is
+`T*`. To
+access the pointed-to value, use the
+`*`
+dereference operator:
 
-```d
+``` d_code
 int* p;
+
 assert(p == null);
 p = new int(5);
+assert(p != null);
+
 assert(*p == 5);
 (*p)++;
 assert(*p == 6);
 ```
 
-Dereferencing a `null` pointer typically aborts the program. Dereferencing an invalid (non-null but not pointing to valid `T`) pointer is undefined behavior.
+If a pointer has a *null* value, it is not pointing to valid data.
 
-Use the `&` (address of) operator to point to an existing object:
-```d
+When a pointer to *T* is dereferenced, it must either have a *null*
+value, or point to a valid instance of type *T*.
+
+**Implementation Defined:**
+
+1.  The behavior when a *null* pointer is dereferenced. Typically the
+    program will be aborted - [that is
+    required](../spec/function.html#null-dereferences) in
+    `@safe`
+    code.
+
+**Undefined Behavior:** dereferencing a pointer that is not *null* and
+does not point to a valid instance of type *T*.
+
+To set a pointer to point at an existing
+[lvalue](../spec/expression.html#.define-lvalue), use the
+`&` *address
+of* operator:
+
+``` d_code
 int i = 2;
 int* p = &i;
+
+assert(p == &i);
+assert(*p == 2);
 *p = 4;
 assert(i == 4);
 ```
 
+See also:
+
+- [Pointer Arithmetic](../spec/expression.html#pointer_arithmetic)
+- [Pointer Slicing](../spec/expression.html#slice_expressions)
+- [Pointer Conversions](#pointer-conversions)
+
+**Best Practices:** Use a
+[`ref`
+function parameter](../spec/function.html#ref-params) or a
+[`ref` local
+variable](../spec/declaration.html#ref-variables) when the address
+doesn't escape.
+
 ## User-Defined Types
 
-- **Enums**: Defined with `enum`. Implicitly convert to their base type.
-- **Structs and Unions**: Value types. Defined with `struct` or `union`.
-- **Classes**: Reference types. Defined with `class`.
-- **Interfaces**: Reference types. Defined with `interface`.
+- [Enums](../spec/enum.html)
+- [Structs and Unions](../spec/struct.html)
+- [Classes](../spec/class.html)
+- [Interfaces](../spec/interface.html)
 
-## Implicit Conversions
+## Type Conversions
 
-D allows automatic implicit conversions under specific rules:
+See also: [*CastExpression*](../spec/expression.html#CastExpression).
 
-- All types implicitly convert to `noreturn`.
-- Static and dynamic arrays implicitly convert to `void` arrays.
-- Function pointers and delegates convert to covariant types.
-- Enums implicitly convert to their base type.
+### Pointer Conversions
 
-### Class Conversions
+Any [pointer](#pointers) implicitly converts to a
+`void`
+pointer - see below.
 
-A derived class implicitly converts to its base class. The reverse requires an explicit cast.
+Casting between pointers and non-pointers is allowed. Some pointer casts
+are disallowed in
+[`@safe`
+code](../spec/memory-safe-d.html).
 
-```d
+**Best Practices:** do not cast any pointer to a non-pointer type that
+points to data allocated by the garbage collector.
+
+### Implicit Conversions
+
+Implicit conversions are used to automatically convert types as
+required. The rules for integers are detailed in the next sections.
+
+- An enum can be [implicitly converted](../spec/enum.html#named_enums)
+  to its base type (but going the other way requires an explicit
+  conversion).
+
+- [`noreturn`](#noreturn)
+  implicitly converts to any type.
+
+- Static and dynamic arrays implicitly convert to
+  [`void`
+  arrays](../spec/arrays.html#void_arrays). The
+  `void`
+  element type for the array may need a [type
+  qualifier](../spec/const3.html), depending on the source element type:
+
+- - An array with non-mutable elements will implicitly convert to
+    `const(void)[]`,
+    but not
+    `void[]`.
+  - An array with
+    `shared`
+    elements will implicitly convert to
+    `shared(void)[]`,
+    but not
+    `void[]`.
+
+- Any pointer implicitly converts to a void pointer. As for void arrays,
+  the `void`
+  element type may need a type qualifier.
+
+- [Function pointers and
+  delegates](../spec/function.html#function-pointers-delegates) can
+  convert to covariant types.
+
+``` d_code
+void main()
+{
+    noreturn n;
+    int i = n;
+    void* p = &i;
+
+    const int[] a;
+    const(void)[] cv = a;
+    //void[] va = a; // error
+}
+
+void f(int x) pure;
+void function(int) fp = &f; // pure is covariant with non-pure
+```
+
+See also [Implicit Qualifier
+Conversions](../spec/const3.html#implicit_qualifier_conversions).
+
+#### Class Conversions
+
+A derived class can be implicitly converted to its base class, but going
+the other way requires an explicit cast. For example:
+
+``` d_code
 class Base {}
 class Derived : Base {}
 Base bd = new Derived();              // implicit conversion
 Derived db = cast(Derived)new Base(); // explicit conversion
 ```
 
-Dynamic arrays of derived classes implicitly convert to dynamic arrays of base classes if elements are both `const` or both `immutable`. Static arrays follow similar rules but also allow mutable-to-mutable conversions.
+A dynamic array, say
+`x`, of a
+derived class can be implicitly converted to a dynamic array, say
+`y`, of a base
+class iff elements of
+`x` and
+`y` are
+qualified as being either both
+`const` or
+both
+`immutable`.
 
-```d
-const(Base)[] ca = (const(Derived)[]).init;
-immutable(Base)[] ia = (immutable(Derived)[]).init;
-Base[3] ma = (Derived[3]).init;
+``` d_code
+class Base {}
+class Derived : Base {}
+const(Base)[] ca = (const(Derived)[]).init; // `const` elements
+immutable(Base)[] ia = (immutable(Derived)[]).init; // `immutable` elements
+```
+
+A static array, say
+`x`, of a
+derived class can be implicitly converted to a static array, say
+`y`, of a base
+class iff elements of
+`x` and
+`y` are
+qualified as being either both
+`const` or
+both
+`immutable` or
+both mutable (neither
+`const` nor
+`immutable`).
+
+``` d_code
+class Base {}
+class Derived : Base {}
+Base[3] ma = (Derived[3]).init; // mutable elements
+const(Base)[3] ca = (const(Derived)[3]).init; // `const` elements
+immutable(Base)[3] ia = (immutable(Derived)[3]).init; // `immutable` elements
 ```
 
 ### Integer Promotions
 
-Smaller integer types are promoted to `int` or `uint` before operations:
+Integer Promotions are conversions of the following types:
 
-| From | To |
-|------|----|
-| `bool`, `byte`, `ubyte`, `short`, `ushort`, `char`, `wchar` | `int` |
-| `dchar` | `uint` |
+| **from**                                                           | **to**                                                           |
+|--------------------------------------------------------------------|------------------------------------------------------------------|
+| `bool`   | `int`  |
+| `byte`   | `int`  |
+| `ubyte`  | `int`  |
+| `short`  | `int`  |
+| `ushort` | `int`  |
+| `char`   | `int`  |
+| `wchar`  | `int`  |
+| `dchar`  | `uint` |
 
-Enums with these base types follow the same promotion rules.
+Integer Promotions
 
-```d
-byte a;
-auto b = a + a;
-static assert(is(typeof(b) == int));
+If an enum has as a base type one of the types in the left column, it is
+converted to the type in the right column.
+
+Integer promotion applies to each operand of a binary expression:
+
+``` d_code
+void fun()
+{
+    byte a;
+    auto b = a + a;
+    static assert(is(typeof(b) == int));
+    // error: can't implicitly convert expression of type int to byte:
+    //byte c = a + a;
+
+    ushort d;
+    // error: can't implicitly convert expression of type int to ushort:
+    //d = d * d;
+    int e = d * d; // OK
+    static assert(is(typeof(int() * d) == int));
+
+    dchar f;
+    static assert(is(typeof(f - f) == uint));
+}
 ```
 
-**Rationale:** 32-bit operations are often faster, and promotion helps avoid accidental overflow.
+**Rationale:**
+
+- 32-bit integer operations are often faster than smaller integer types
+  for single variables on modern architectures.
+- Promotion helps avoid accidental overflow which is more common with
+  small integer types.
 
 ### Usual Arithmetic Conversions
 
-Binary operators convert operands to a common type using these rules (in order):
-1. If either is `real`, convert the other to `real`.
-2. Else if either is `double`, convert to `double`.
-3. Else if either is `float`, convert to `float`.
-4. Else apply integer promotions, then:
-   - If both are same type, no conversion.
-   - If both signed or both unsigned, smaller converts to larger.
-   - If signed is larger than unsigned, unsigned converts to signed.
-   - Otherwise, signed converts to unsigned.
+The usual arithmetic conversions convert operands of binary operators to
+a common type. The operands must already be of arithmetic types. The
+following rules are applied in order, looking at the base type:
 
-```d
-int i; uint u;
+1.  If either operand is
+    `real`,
+    the other operand is converted to
+    `real`.
+2.  Else if either operand is
+    `double`,
+    the other operand is converted to
+    `double`.
+3.  Else if either operand is
+    `float`,
+    the other operand is converted to
+    `float`.
+4.  Else the integer promotions above are done on each operand, followed
+    by:
+
+    1.  If both are the same type, no more conversions are done.
+    2.  If both are signed or both are unsigned, the smaller type is
+        converted to the larger.
+    3.  If the signed type is larger than the unsigned type, the
+        unsigned type is converted to the signed type.
+    4.  The signed type is converted to the unsigned type.
+
+**Rationale:** The above rules follow C99, which makes porting code from
+C easier.
+
+**Example:** Signed and unsigned conversions:
+
+``` d_code
+int i;
+uint u;
 static assert(is(typeof(i + u) == uint));
+static assert(is(typeof(short() + u) == uint));
+static assert(is(typeof(ulong() + i) == ulong));
 static assert(is(typeof(long() - u) == long));
-
-float f; double d;
-static assert(is(typeof(f * d) == double));
+static assert(is(typeof(long() * ulong()) == ulong));
 ```
 
-### Enum Conversions
+**Example:** Floating point:
 
-If operands involve enums after usual arithmetic conversions:
-1. Same enum type: result is that enum type.
-2. One enum and its base type: result is base type.
-3. Different enums: result is the closest common base type.
+``` d_code
+float f;
+static assert(is(typeof(f + ulong()) == float));
 
-```d
-enum E { a, b }
+double d;
+static assert(is(typeof(f * d) == double));
+static assert(is(typeof(real() / d) == real));
+```
+
+#### Enum Operations
+
+If one or both of the operand types is an [enum](../spec/enum.html)
+after undergoing the above conversions, the result type is determined as
+follows:
+
+1.  If the operands are the same type, the result will be of that type.
+2.  If one operand is an enum and the other is the base type of that
+    enum, the result is the base type.
+3.  If the two operands are different enums, the result is the closest
+    base type common to both. A base type being closer means there is a
+    shorter sequence of conversions to base type to get there from the
+    original type.
+
+``` d_code
+enum E { a, b, c }
 enum F { x, y }
 
-E e = E.a;
-e = e | E.c; // OK, result is E
-// e = e + 4; // Error, result is int, cannot assign to E
-int i = e + 4; // OK
-e += 4; // OK, compound assignment implicitly casts
-```
-
-### Integer to Integer Conversions
-
-An integer `I` implicitly converts to `J` if `J.sizeof >= I.sizeof`. Narrowing conversions require explicit casts.
-
-```d
-void f(byte b, ubyte ub, short s)
+void test()
 {
-    b = ub; // OK
-    s = b;  // OK (widening)
-    b = s;  // Error (narrowing)
+    E e = E.a;
+    e = e | E.c;
+    //e = e + 4; // error, can't assign int to E
+    int i = e + 4;
+    e += 4; // OK, see below
+
+    F f;
+    //f = e | f; // error, can't assign int to F
+    i = e | f;
 }
 ```
 
-### Integer to Floating Point
+**Note:** Above, `e += 4` compiles because the [operator
+assignment](../spec/expression.html#assignment_operator_expressions) is
+equivalent to `e = cast(E)(e + 4)`.
 
-Integral types implicitly convert to floating point types. Floating point cannot implicitly convert to integral types.
+### Integer Type Conversions
 
-```d
+An integer of type
+`I` implicitly
+converts to another integer type
+`J` when
+`J.sizeof >= I.sizeof`.
+
+``` d_code
+void f(byte b, ubyte ub, short s)
+{
+    b = ub; // OK, bit pattern same
+    ub = b; // OK, bit pattern same
+    s = b; // OK, widening conversion
+    b = s; // error, implicit narrowing
+}
+```
+
+Integer values cannot be implicitly converted to another type that
+cannot represent the integer bit pattern after [integral
+promotion](#integer-promotions). For example:
+
+``` d_code
+ubyte  u1 = -1; // error, -1 cannot be represented in a ubyte
+ushort u2 = -1; // error, -1 cannot be represented in a ushort
+uint   u3 = -1; // ok, -1 can be represented in an int, which can be converted to a uint
+ulong  u4 = -1; // ok, -1 can be represented in a long, which can be converted to a ulong
+```
+
+### Floating Point Type Conversions
+
+- Integral types implicitly convert to floating point types.
+- Floating point types cannot be implicitly converted to integral types.
+
+``` d_code
 void f(int i, float f)
 {
     f = i; // OK
-    i = f; // Error
+    i = f; // error
 }
 ```
 
-### Narrowing Conversions via Range Analysis
+- Complex or imaginary floating point types cannot be implicitly
+  converted to non-complex floating point types.
+- Non-complex floating point types cannot be implicitly converted to
+  imaginary floating point types.
 
-D allows certain integer expressions to implicitly convert to a narrower type if compile-time range analysis proves the result fits.
+### Value Range Propagation
 
-```d
+Besides type-based implicit conversions, D allows certain integer
+expressions to implicitly convert to a narrower type after integer
+promotion. This works by analysing the minimum and maximum possible
+range of values for each expression. If that range of values matches or
+is a subset of a narrower target type's value range, implicit conversion
+is allowed. If a subexpression is known at compile-time, that can
+further narrow the range of values.
+
+``` d_code
 void fun(char c, int i, ubyte b)
 {
-    short s = c + 100; // OK, range fits in short
-    ubyte j = i & 0x3F; // OK, result 0..63 fits in ubyte
-    // ubyte k = i & 0x14A; // Error, 0x14A > ubyte.max
+    // min is c.min + 100 > short.min
+    // max is c.max + 100 < short.max
+    short s = c + 100; // OK
+
+    ubyte j = i & 0x3F; // OK, 0 ... 0x3F
+    //ubyte k = i & 0x14A; // error, 0x14A > ubyte.max
+    ushort k = i & 0x14A; // OK
+
+    k = i & b; // OK, 0 ... b.max
+    //b = b + b; // error, b.max + b.max > b.max
+    s = b + b; // OK, 0 ... b.max + b.max
 }
 ```
 
-Mutable variables do not retain tracked ranges after assignment; use `const` to preserve known ranges.
+Note the implementation does not track the range of possible values for
+mutable variables:
 
-## bool Type
+``` d_code
+void fun(int i)
+{
+    ushort s = i & 0xff; // OK
+    // s is now assumed to be s.min ... s.max, not 0 ... 0xff
+    //ubyte b = s; // error
+    ubyte b = s & 0xff; // OK
 
-`bool` is a byte-sized type holding `true` or `false`. Valid operators: `&`, `|`, `^`, `&=`, `|=`, `^=`, `!`, `&&`, `||`, `?:`.
-
-- `bool` implicitly converts to integral types (`false` -> 0, `true` -> 1).
-- Literals `0` and `1` implicitly convert to `false` and `true`.
-- Casting to `bool` tests `!= 0` for arithmetic types, `!= null` for pointers/references.
-
-```d
-byte i = 2;
-bool b = cast(bool) i; // OK, tests i != 0
-assert(b);
+    const int c = i & 0xff;
+    // c's range is fixed and known
+    b = c; // OK
+}
 ```
 
-**Undefined Behavior:** Interpreting a byte value other than 0 or 1 as `bool` (e.g., via overlapping unions or unsafe casts).
+- For more information, see [the dmc
+  article](https://digitalmars.com/articles/b62.html).
+- See also: <https://en.wikipedia.org/wiki/Value_range_analysis>.
+
+## `void`
+
+A `void` value
+cannot be accessed directly. The
+`void` type is
+notably used for:
+
+- The return type of a function that doesn't have a result.
+- The base type for an untyped pointer - see [Pointer
+  Conversions](#pointer-conversions).
+- [Void arrays](../spec/arrays.html#void_arrays).
+- [Ignoring a value](../spec/expression.html#cast_void) by casting to
+  `void`.
+
+`void.sizeof`
+is 1 (not 0).
+
+**Rationale:** The size must be 1 to make
+`void*`
+arithmetic work like it does in C. It also makes the length of a void
+array equivalent to the number of bytes in the array.
+
+## `bool`
+
+The bool type is a byte-size type that can only hold the value
+`true` or
+`false`.
+
+The only operators that can accept operands of type bool are:
+`&`
+`|`,
+`^`,
+`&``=`,
+`|``=`,
+`^=`, !,
+`&``&`,
+`|``|`,
+and `?:`.
+
+A `bool` value
+can be implicitly converted to any integral type, with
+`false`
+becoming 0 and
+`true`
+becoming 1.
+
+The numeric literals
+`0` and
+`1` can be
+implicitly converted to the
+`bool` values
+`false` and
+`true`,
+respectively. Casting an expression to
+`bool` means
+testing `!=0`
+for arithmetic types, and
+`!=null` for
+pointers or references.
+
+**Undefined Behavior:**
+
+- Interpreting a value with a byte representation other than 0 or 1 as
+  `bool` (e.g.
+  an overlapped union field).
+- Reading a
+  `void`-initialized
+  `bool`.
+
+``` d_code
+byte i = 2;
+bool b = cast(bool) i; // OK, same as `i != 0`
+assert(b);
+
+bool* p = cast(bool*) &i; // unsafe cast
+// `*p` holds 0x2, an invalid bool value
+// reading `*p` is undefined behavior
+```
 
 ## Function Types
 
-A function type has the form `Type function(Parameters)`. Function types cannot be instantiated directly. Instead, use function pointers or delegates:
+A function type has the form:
 
-```bnf
+``` bnf
+StorageClassesopt Type Parameters FunctionAttributesopt
+```
+
+Function types are not included in the [*Type*](#Type) grammar. A
+function type e.g.
+`int(int)`
+[can be aliased](../spec/declaration.html#alias-function). A function
+type is only used for type tests or as the target type of a pointer.
+
+Instantiating a function type is illegal. Instead, a pointer to function
+or delegate can be used. Those have these type forms respectively:
+
+``` bnf
 Type function Parameters FunctionAttributesopt
 Type delegate Parameters MemberFunctionAttributesopt
 ```
 
-Function types are primarily used for type tests, aliases, or as target types for pointers/delegates.
+``` d_code
+void f(int);
+alias Fun = void(int);
+static assert(is(typeof(f) == Fun));
+static assert(is(Fun* == void function(int)));
+```
+
+See [Function Pointers](../spec/function.html#function-pointers).
+
+### Delegates
+
+Delegates are an aggregate of two pieces of data, a *context pointer*
+and a *function pointer*. A valid delegate holds either:
+
+- An object reference and a pointer to a non-static [member
+  function](../spec/class.html#member-functions). The object reference
+  forms the
+  `this`
+  pointer when the function is called.
+- A pointer to a [closure](../spec/function.html#closures) and a pointer
+  to a [nested function](../spec/function.html#nested).
+
+The `.ptr`
+property of a delegate will return the *context pointer* value as a
+`void*`.
+
+The `.funcptr`
+property of a delegate will return the *function pointer* value as a
+function type.
+
+Delegates are declared and initialized similarly to function pointers:
+
+``` d_code
+void func(int) {}
+void function(int) fp; // fp is a function pointer
+void delegate(int) dg; // dg is a delegate to a function
+
+class OB
+{
+    void member(int) {}
+}
+
+void main()
+{
+    OB o = new OB;
+
+    fp = &func; // fp points to function `func`
+
+    dg = &o.member; // dg is a delegate to object `o` and member function `member`
+    assert(dg.ptr == cast(void*) o);
+    assert(dg.funcptr == &OB.member);
+
+    dg = (int i) { o.member(i); }; // dg holds a delegate literal with main's execution context
+}
+```
+
+Delegates cannot be initialized with static member functions or
+non-member functions.
+
+Delegates are called analogously to function pointers:
+
+``` d_code
+fp(3);   // call func(3)
+dg(3);   // call o.member(3)
+```
+
+See:
+
+- [Delegates and Closures](../spec/function.html#closures)
+- [Method Delegates](../spec/function.html#method-delegates)
+
+The equivalent of member function pointers can be constructed using
+[anonymous lambda functions](../spec/expression.html#function_literals):
+
+``` d_code
+class C
+{
+    int a;
+    int foo(int i) { return i + a; }
+}
+
+// mfp is the member function pointer
+auto mfp = function(C self, int i) { return self.foo(i); };
+auto c = new C();  // create an instance of C
+mfp(c, 1);  // and call c.foo(1)
+```
+
+## `typeof`
+
+``` bnf
+Typeof:
+    typeof ( Expression )
+    typeof ( return )
+```
+
+The first form gives the type of an expression. It can be used anywhere
+a [*BasicType*](#BasicType) is expected, such as in a declaration. It is
+also useful as a
+[*PrimaryExpression*](../spec/expression.html#PrimaryExpression) in a
+sub-expression. For example:
+
+``` d_code
+void func(int i)
+{
+    typeof(i) j;       // j is of type int
+    typeof(3 + 6.0) x; // x is of type double
+
+    // as part of a derived type:
+    typeof(1)* p;
+    static assert(is(typeof(p) == int*));
+    typeof(p)[int] aa;
+    static assert(is(typeof(aa) == int*[int]));
+
+    auto d = cast(typeof(1.0)) i; // cast i to double
+    static assert(is(typeof(d) == double));
+
+    // as a sub-expression:
+    static assert(typeof('c').sizeof == 1); // char.sizeof
+    Exception[2] sa;
+    Exception ex = new typeof(sa[0])("message"); // new Exception("message")
+}
+```
+
+*Expression* is not evaluated, it is used purely to generate the type:
+
+``` d_code
+void main()
+{
+    int i = 1;
+    typeof(++i) j; // j is declared to be an int, i is not incremented
+    assert(i == 1);
+}
+```
+
+If *Expression* is a
+[*ValueSeq*](../spec/template.html#variadic-templates),
+`typeof` will
+produce a *TypeSeq* containing the types of each element.
+
+`typeof(null)`
+is useful to get the type of the
+[`null`](../spec/expression.html#null)
+literal.
+
+**Best Practices:** *Typeof* is most useful in writing generic template
+code.
+
+### Special Cases
+
+1.  `typeof(return)`
+    will, when inside a function scope, give the return type of that
+    function.
+2.  `typeof(this)`
+    will generate the type of what
+    `this`
+    would be in a non-static member function, even if not in a member
+    function.
+3.  Analogously,
+    `typeof(super)`
+    will generate the type of what
+    `super`
+    would be in a non-static member function.
+
+If the expression is a [Property
+Function](../spec/function.html#property-functions),
+`typeof` gives
+its return type.
+
+``` d_code
+struct S
+{
+    @property int foo() { return 1; }
+}
+typeof(S.foo) n;  // n is declared to be an int
+```
+
+If the expression is a [Template](../spec/template.html),
+`typeof` gives
+the type
+`void`.
+
+``` d_code
+template t {}
+static assert(is(typeof(t) == void));
+```
+
+## Mixin Types
+
+``` bnf
+MixinType:
+    mixin ( ArgumentList )
+```
+
+Each [*AssignExpression*](../spec/expression.html#AssignExpression) in
+the *ArgumentList* is evaluated at compile time, and the result must be
+representable as a string. The resulting strings are concatenated to
+form a string. The text contents of the string must be compilable as a
+valid [*Type*](../spec/type.html#Type), and is compiled as such.
+
+``` d_code
+void test(mixin("int")* p) // int* p
+{
+    mixin("int")[] a;      // int[] a;
+    mixin("int[]") b;      // int[] b;
+}
+```
+
+## Aliased Types
+
+### `size_t`
+
+`size_t` is an
+alias to one of the unsigned integral basic types, and represents a type
+that is large enough to represent an offset into all addressable memory.
+
+### `ptrdiff_t`
+
+`ptrdiff_t` is
+an alias to the signed integral basic type the same size as
+`size_t`.
+
+### `string`
+
+A [*string* is a special case of an array.](../spec/arrays.html#strings)
+
+### `noreturn`
+
+`noreturn` is
+the [bottom type](https://en.wikipedia.org/wiki/Bottom_type) which can
+implicitly convert to any type, including
+`void`. A
+value of type
+`noreturn`
+will never be produced and the compiler can optimize such code
+accordingly.
+
+`noreturn.init`
+lowers to
+[`assert(0)`](../spec/expression.html#assert-ct).
+
+A function that [never
+returns](../spec/function.html#function-return-values) has the return
+type
+`noreturn`.
+This can occur due to e.g. an infinite loop or always throwing an
+exception. A function returning type
+`noreturn` is
+covariant with a function returning any other type.
+
+``` d_code
+noreturn abort(string message);
+
+int function(string) fp = &abort; // OK
+
+int example(int i)
+{
+    if (i < 0)
+    {
+        // abort does not return, so it doesn't need to produce an int
+        int val = abort("less than zero");
+    }
+    // ternary expression's common type is still int
+    return i != 0 ? 1024 / i : abort("calculation went awry.");
+}
+```
+
+`noreturn` is
+defined as
+`typeof(*null)`.
+This is because dereferencing a null literal (typically) halts
+execution.
+
+See also: [*ThrowExpression*](../spec/expression.html#ThrowExpression)

@@ -1,270 +1,1056 @@
-# D Application Binary Interface (ABI) Reference
+# Application Binary Interface
 
-## Overview
+A D implementation that conforms to the D ABI (Application Binary
+Interface) will be able to generate libraries, DLLs, etc., that can
+interoperate with D binaries built by other implementations.
 
-A D implementation that conforms to the D ABI generates libraries and binaries that can interoperate with D binaries built by other implementations. D code conforms to the target system's C ABI, so C and D code are freely linkable.
+## C ABI
 
-Data layout endianness follows the target machine (e.g., x86 is little endian).
+The C ABI referred to in this specification means the C Application
+Binary Interface of the target system. C and D code should be freely
+linkable together, in particular, D code shall have access to the entire
+C ABI runtime library.
 
-## Primitive Types
+## Endianness
 
-| Type   | Size/Description                                      |
-|--------|-------------------------------------------------------|
-| bool   | 8 bit byte, 0 = false, 1 = true                       |
-| byte   | 8 bit signed                                          |
-| ubyte  | 8 bit unsigned                                        |
-| short  | 16 bit signed                                         |
-| ushort | 16 bit unsigned                                       |
-| int    | 32 bit signed                                         |
-| uint   | 32 bit unsigned                                       |
-| long   | 64 bit signed                                         |
-| ulong  | 64 bit unsigned                                       |
-| cent   | 128 bit signed                                        |
-| ucent  | 128 bit unsigned                                      |
-| float  | 32 bit IEEE 754                                       |
-| double | 64 bit IEEE 754                                       |
-| real   | Implementation defined (x86: 80 bit IEEE 754 extended) |
-| char   | 8 bit unsigned                                        |
-| wchar  | 16 bit unsigned                                       |
-| dchar  | 32 bit unsigned                                       |
+The [endianness](https://en.wikipedia.org/wiki/Endianness) (byte order)
+of the layout of the data will conform to the endianness of the target
+machine. The Intel x86 CPUs are *little endian* meaning that the value
+0x0A0B0C0D is stored in memory as:
+`0D 0C 0B 0A`.
+
+## Basic Types
+
+|        |                                                                                          |
+|--------|------------------------------------------------------------------------------------------|
+| bool   | 8 bit byte with the values 0 for false and 1 for true                                    |
+| byte   | 8 bit signed value                                                                       |
+| ubyte  | 8 bit unsigned value                                                                     |
+| short  | 16 bit signed value                                                                      |
+| ushort | 16 bit unsigned value                                                                    |
+| int    | 32 bit signed value                                                                      |
+| uint   | 32 bit unsigned value                                                                    |
+| long   | 64 bit signed value                                                                      |
+| ulong  | 64 bit unsigned value                                                                    |
+| cent   | 128 bit signed value                                                                     |
+| ucent  | 128 bit unsigned value                                                                   |
+| float  | 32 bit IEEE 754 floating point value                                                     |
+| double | 64 bit IEEE 754 floating point value                                                     |
+| real   | implementation defined floating point value, for x86 it is 80 bit IEEE 754 extended real |
+| char   | 8 bit unsigned value                                                                     |
+| wchar  | 16 bit unsigned value                                                                    |
+| dchar  | 32 bit unsigned value                                                                    |
 
 ## Delegates
 
-Delegates are **fat pointers** with two parts:
+Delegates are *fat pointers* with two parts:
 
-| Offset | Property | Contents          |
-|--------|----------|-------------------|
-| 0      | .ptr     | Context pointer   |
-| ptrsize| .funcptr | Function pointer  |
+| **offset**                                                    | **property**                                                         | **contents**        |
+|---------------------------------------------------------------|----------------------------------------------------------------------|---------------------|
+| `0` | `.ptr`     | context pointer     |
+| *ptrsize*                                                     | `.funcptr` | pointer to function |
 
-The context pointer can be a class `this` reference, a struct `this` pointer, a pointer to a closure, or a pointer to an enclosing function's stack frame.
+Delegate Layout
 
-## Struct and Union Layout
+The *context pointer* can be a class *this* reference, a struct *this*
+pointer, a pointer to a closure (nested functions) or a pointer to an
+enclosing function's stack frame (nested functions).
 
-Structs and unions conform to the target's C ABI struct layout, with these D-specific exceptions:
+## Structs and Unions
 
-- An `extern(D)` struct or union with no fields has size 1, not 0.
-- Unions are name-mangled as if they were structs.
+These conform to the target's C ABI struct layout, except:
 
-## Class Object Layout
+- An
+  `extern(D)`
+  struct or union with no fields has size 1, not 0. See [Struct
+  Layout](../spec/struct.html#struct_layout).
+- Unions are [name-mangled](#name_mangling) as if they were structs.
+- The rest of this document treats unions extrinsically the same as
+  structs.
 
-A class instance object consists of:
+## Classes
 
-| Offset | Property | Contents |
-|--------|----------|----------|
-| 0 | `.__vptr` | Pointer to vtable |
-| ptrsize | `.__monitor` | Monitor for synchronization |
-| ptrsize... | (interface vptrs) | Vptrs for interfaces implemented, left-to-right, most-to-least derived |
-| ... | (super fields) | Super class's non-static fields and interface vptrs, least to most derived |
-| ... | (named fields) | Non-static fields of this class |
+An object consists of:
 
-### Virtual Function Table (vtable)
+| **size**                                                        | **property**                                                             | **contents**                                                                                      |
+|-----------------------------------------------------------------|--------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| *ptrsize*                                                       | `.__vptr`    | pointer to vtable                                                                                 |
+| *ptrsize*                                                       | `.__monitor` | monitor                                                                                           |
+| *ptrsize*...                                                    |                                                                          | vptrs for any interfaces implemented by this class in left to right, most to least derived, order |
+| `...` | `...`          | super's non-static fields and super's interface vptrs, from least to most derived                 |
+| `...` | named fields                                                             | non-static fields                                                                                 |
 
-| Offset | Contents |
-|--------|----------|
-| 0 | Pointer to TypeInfo instance |
-| ptrsize... | Pointers to virtual member functions |
+Class Object Layout
 
-### Inheritance Model
+The vtable consists of:
 
-- The leftmost side of the inheritance graph shares vptrs (single inheritance).
-- Each fork in the inheritance graph (multiple inheritance) creates a new vptr stored in the class instance.
-- Every virtual method override requires a new vtbl with updated method pointers.
-- Adjustor thunks are used to set the correct `this` pointer for implementing methods.
+| **size**     | **contents**                         |
+|--------------|--------------------------------------|
+| *ptrsize*    | pointer to instance of TypeInfo      |
+| *ptrsize*... | pointers to virtual member functions |
 
-### Class Definition Runtime Objects
+Virtual Function Pointer Table Layout
 
-A class definition generates:
-- An instance of `Class` called `ClassXXXX`
-- A type `StaticClassXXXX` for static members
-- An instance `StaticXXXX` holding the static member values
+Casting a class object to an interface consists of adding the offset of
+the interface's corresponding vptr to the address of the base of the
+object. Casting an interface ptr back to the class type it came from
+involves getting the correct offset to subtract from it from the
+object.Interface entry at vtbl\[0\]. Adjustor thunks are created and
+pointers to them stored in the method entries in the vtbl\[\] in order
+to set the this pointer to the start of the object instance
+corresponding to the implementing method.
+
+An adjustor thunk looks like:
+
+``` ccode
+  ADD EAX,offset
+  JMP method
+```
+
+The leftmost side of the inheritance graph of the interfaces all share
+their vptrs, this is the single inheritance model. Every time the
+inheritance graph forks (for multiple inheritance) a new vptr is created
+and stored in the class' instance. Every time a virtual method is
+overridden, a new vtbl\[\] must be created with the updated method
+pointers in it.
+
+The class definition:
+
+``` d_code
+class XXXX
+{
+    ....
+};
+```
+
+Generates the following:
+
+- An instance of Class called ClassXXXX.
+- A type called StaticClassXXXX which defines all the static members.
+- An instance of StaticClassXXXX called StaticXXXX for the static
+  members.
 
 ## Interfaces
 
-### D Interfaces
-An interface is a pointer to a vtbl. The `vtbl[0]` entry is a pointer to the `object.Interface` class instance. Entries `vtbl[1..$]` are pointers to virtual functions in declaration order.
+An interface is a pointer to a pointer to a vtbl\[\]. The vtbl\[0\]
+entry is a pointer to the corresponding instance of the object.Interface
+class. The rest of the
+`vtbl[1..\$]`
+entries are pointers to the virtual functions implemented by that
+interface, in the order that they were declared.
 
-### COM Interfaces
-Differ from regular D interfaces: no `object.Interface` entry at `vtbl[0]`. All entries `vtbl[0..$]` are virtual function pointers in declaration order. Matches Windows COM object layout.
+A COM interface differs from a regular interface in that there is no
+object.Interface entry in
+`vtbl[0]`;
+the entries
+`vtbl[0..\$]`
+are all the virtual function pointers, in the order that they were
+declared. This matches the COM object layout used by Windows.
 
-### C++ Interfaces
-Match the layout of a C++ class using single inheritance on the target machine.
+A C++ interface differs from a regular interface in that it matches the
+layout of a C++ class using single inheritance on the target machine.
 
-## Dynamic Arrays
+## Arrays
 
-A dynamic array is a fat pointer:
+A dynamic array consists of:
 
-| Offset | Property | Contents        |
-|--------|----------|-----------------|
-| 0      | .length  | Array dimension |
-| size_t | .ptr     | Pointer to data |
+| **offset**                                                         | **property**                                                        | **contents**          |
+|--------------------------------------------------------------------|---------------------------------------------------------------------|-----------------------|
+| `0`      | `.length` | array dimension       |
+| `size_t` | `.ptr`    | pointer to array data |
 
-Declared as `type[] array;`. Static arrays (`type[dimension] array;`) are implemented like C arrays with the dimension part of the type. Static and dynamic arrays convert easily to each other.
+Dynamic Array Layout
+
+A dynamic array is declared as:
+
+``` d_code
+type[] array;
+```
+
+whereas a static array is declared as:
+
+``` d_code
+type[dimension] array;
+```
+
+Thus, a static array always has the dimension statically available as
+part of the type, and so it is implemented like in C. Static arrays and
+Dynamic arrays can be easily converted back and forth to each other.
 
 ## Associative Arrays
 
-Associative arrays consist of a pointer to an opaque, implementation-defined type (hash map).
+Associative arrays consist of a pointer to an opaque, implementation
+defined type.
+
+The current implementation is contained in and defined by
+[rt/aaA.d](https://github.com/dlang/dmd/blob/master/druntime/src/rt/aaA.d).
 
 ## Reference Types
 
-D has implicit reference types. Classes are always referred to by reference — class instances can never reside on the stack or be passed as function parameters.
+D has reference types, but they are implicit. For example, classes are
+always referred to by reference; this means that class instances can
+never reside on the stack or be passed as function parameters.
 
 ## Name Mangling
 
-D uses name mangling for type-safe linking, encoding scope and type information into symbol names.
+D accomplishes typesafe linking by *mangling* a D identifier to include
+scope and type information.
 
-### Basic Format
-
+``` bnf
+MangledName:
+    _D QualifiedName Type
+    _D QualifiedName Z        // Internal
 ```
-MangledName: _D QualifiedName Type
-             _D QualifiedName Z        // Internal symbols
+
+The [*Type*](#Type) above is the type of a variable or the return type
+of a function. This is never a [*TypeFunction*](#TypeFunction), as the
+latter can only be bound to a value via a pointer to a function or a
+delegate.
+
+``` bnf
+QualifiedName:
+    SymbolFunctionName
+    SymbolFunctionName QualifiedName
+
+SymbolFunctionName:
+    SymbolName
+    SymbolName TypeFunctionNoReturn
+    SymbolName M TypeModifiersopt TypeFunctionNoReturn
 ```
 
-### Key Mangling Rules
+The **M** means that the symbol is a function that requires a
+`this`
+pointer. Class or struct fields are mangled without **M**. To
+disambiguate **M** from being a [*Parameter*](#Parameter) with modifier
+`scope`, the
+following type needs to be checked for being a
+[*TypeFunction*](#TypeFunction).
 
-- **`M`** prefix: Function requiring a `this` pointer (class/struct methods)
-- **Template instances**: Types and values of parameters are encoded (`__T` prefix, `__U` for constraint symbols)
-- **Template arguments prefixed with `H`**: Match a specialized template parameter
-- **Back references**: Previously emitted names/types are referenced by position (`Q` prefix) to avoid repetition
+``` bnf
+SymbolName:
+    LName
+    TemplateInstanceName
+    IdentifierBackRef
+    0                         // anonymous symbols
+```
 
-### Type Encoding (single/two character codes)
+Template Instance Names have the types and values of its parameters
+encoded into it:
 
-| Code | Type      | Code | Type       |
-|------|-----------|------|------------|
-| v    | void      | g    | byte       |
-| h    | ubyte     | s    | short      |
-| t    | ushort    | i    | int        |
-| k    | uint      | l    | long       |
-| m    | ulong     | zi   | cent       |
-| zk   | ucent     | f    | float      |
-| d    | double    | e    | real       |
-| o    | ifloat    | p    | idouble    |
-| j    | ireal     | q    | cfloat     |
-| r    | cdouble   | c    | creal      |
-| b    | bool      | a    | char       |
-| u    | wchar     | w    | dchar      |
-| Nn   | noreturn  | n    | null       |
+``` bnf
+TemplateInstanceName:
+    TemplateID LName TemplateArgs Z
 
-### Compound Type Encoding
+TemplateID:
+    __T
+    __U        // for symbols declared inside template constraint
 
-| Prefix | Meaning              |
-|--------|----------------------|
-| `A`    | Dynamic array        |
-| `G`    | Static array         |
-| `H`    | Associative array    |
-| `P`    | Pointer              |
-| `Nh`   | Vector               |
-| `D`    | Delegate             |
-| `C`    | Class                |
-| `S`    | Struct               |
-| `E`    | Enum                 |
-| `T`    | Typedef              |
-| `I`    | Identifier           |
-| `B`    | Tuple                |
+TemplateArgs:
+    TemplateArg
+    TemplateArg TemplateArgs
 
-### Type Modifiers
+TemplateArg:
+    TemplateArgX
+    H TemplateArgX
+```
 
-| Code | Modifier    |
-|------|-------------|
-| x    | const       |
-| Ng   | wild        |
-| O    | shared      |
-| y    | immutable   |
+If a template argument matches a specialized template parameter, the
+argument is mangled with prefix **H**.
 
-### Call Conventions
+``` bnf
+TemplateArgX:
+    T Type
+    V Type Value
+    S QualifiedName
+    X Number ExternallyMangledName
+```
 
-| Code | Convention  |
-|------|-------------|
-| F    | D (extern(D)) |
-| U    | C (extern(C)) |
-| W    | Windows     |
-| R    | C++         |
-| Y    | Objective-C |
+*ExternallyMangledName* can be any series of characters allowed on the
+current platform, e.g. generated by functions with C++ linkage or
+annotated with
+`pragma(mangle,...)`.
 
-### Function Attributes
+``` bnf
+Values:
+    Value
+    Value Values
 
-| Code | Attribute |
-|------|-----------|
-| Na   | pure      |
-| Nb   | nothrow   |
-| Nc   | ref       |
-| Nd   | property  |
-| Ne   | trusted   |
-| Nf   | safe      |
-| Ni   | @nogc     |
-| Nj   | return    |
-| Nk   | scope (param modifier) |
-| Nl   | scope     |
-| Nm   | @live     |
+Value:
+    n
+    i Number
+    N Number
+    e HexFloat
+    c HexFloat c HexFloat
+    CharWidth Number _ HexDigits
+    A Number Values
+    S Number Values
+    f MangledName
 
-### Parameter Modifiers
+HexFloat:
+    NAN
+    INF
+    NINF
+    N HexDigits P Exponent
+    HexDigits P Exponent
 
-| Prefix | Meaning |
-|--------|---------|
-| `I` | in      |
-| `J` | out     |
-| `K` | ref     |
-| `L` | lazy    |
-| `M` | scope   |
-| `Nk` | return  |
+Exponent:
+    N Number
+    Number
 
-## Calling Conventions
+HexDigits:
+    HexDigit
+    HexDigit HexDigits
 
-### extern(C) and extern(D)
+HexDigit:
+    Digit
+    A
+    B
+    C
+    D
+    E
+    F
 
-Match the C calling convention of the host system's C compiler, except extern(D) on Windows x86 has its own convention described below.
+CharWidth:
+    a
+    w
+    d
+```
 
-### Windows x86 Calling Convention
+**n**
+is for **null** arguments.
 
-**Register rules:**
-- **EAX, ECX, EDX**: Scratch registers, destroyed by callee
-- **EBX, ESI, EDI, EBP**: Must be preserved across calls
-- **EFLAGS**: Destroyed except direction flag (must be forward)
-- **FPU stack**: Must be empty when calling
-- **FPU control word**: Must be preserved
+**i** [*Number*](#Number)
+is for positive numeric literals (including character literals).
 
-**Return values:**
+**N** [*Number*](#Number)
+is for negative numeric literals.
 
-| Type | Return Location |
-|------|-----------------|
-| bool, byte, ubyte, short, ushort, int, uint, pointer, Object, interfaces | EAX |
-| long, ulong | EDX:EAX (EDX = high half) |
-| float, double, real, ifloat, idouble, ireal | ST0 |
-| cfloat, cdouble, creal | ST1:ST0 (real:imaginary) |
-| Dynamic arrays | EDX = pointer, EAX = length |
-| Associative arrays | EAX |
-| Delegates | EDX = function ptr, EAX = context ptr |
-| 1, 2, 4 byte structs/arrays | EAX |
-| 8 byte structs/arrays | EDX:EAX |
-| Other sized structs/arrays | Via hidden pointer argument |
-| Constructors | EAX (this pointer) |
+**e** [*HexFloat*](#HexFloat)
+is for real and imaginary floating point literals.
 
-**Parameter passing (non-variadic):**
-- Parameters pushed most significant first, as multiples of 4 bytes
-- Last parameter passed in EAX if it fits, is not a 3-byte struct, and is not floating point
-- `out` and `ref` passed as pointers; static arrays as pointers to first element
-- `real` pushed as 10 bytes (Windows) or 12 bytes (Linux); `creal` as 20 or 24 bytes
-- Callee cleans the stack
+**c** [*HexFloat*](#HexFloat) **c** [*HexFloat*](#HexFloat)
+is for complex floating point literals.
 
-**Variadic functions (`type[]` style):** Variadic part converted to dynamic array; rest same as non-variadic.
+[*CharWidth*](#CharWidth) [*Number*](#Number) `_` [*HexDigits*](#HexDigits)
+[*CharWidth*](#CharWidth) is whether the characters are 1 byte (**a**),
+2 bytes (**w**) or 4 bytes (**d**) in size. [*Number*](#Number) is the
+number of characters in the string. The [*HexDigits*](#HexDigits) are
+the hex data for the string.
 
-**Variadic functions (`...` C-style):** Caller cleans stack. Parameters pushed right-to-left.
+**A** [*Number*](#Number) [*Values*](#Values)
+An array or asssociative array literal. [*Number*](#Number) is the
+length of the array. [*Value*](#Value) is repeated [*Number*](#Number)
+times for a normal array, and 2 \* [*Number*](#Number) times for an
+associative array.
+
+**S** [*Number*](#Number) [*Values*](#Values)
+A struct literal. [*Value*](#Value) is repeated [*Number*](#Number)
+times.
+
+``` bnf
+Name:
+    Namestart
+    Namestart Namechars
+
+Namestart:
+    _
+    Alpha
+
+Namechar:
+    Namestart
+    Digit
+
+Namechars:
+    Namechar
+    Namechar Namechars
+```
+
+A [*Name*](#Name) is a standard D
+[identifier](../spec/lex.html#identifiers).
+
+``` bnf
+LName:
+    Number Name
+    Number __S Number    // function-local parent symbols
+
+Number:
+    Digit
+    Digit Number
+
+Digit:
+    0
+    1
+    2
+    3
+    4
+    5
+    6
+    7
+    8
+    9
+```
+
+An [*LName*](#LName) is a name preceded by a [*Number*](#Number) giving
+the number of characters in the [*Name*](#Name).
+
+### Back references
+
+Any [*LName*](#LName) or non-basic [*Type*](#Type) (i.e. any type that
+does not encode as a fixed one or two character sequence) that has been
+emitted to the mangled symbol before will not be emitted again, but is
+referenced by a special sequence encoding the relative position of the
+original occurrence in the mangled symbol name.
+
+Numbers in back references are encoded with base 26 by upper case
+letters **A** - **Z** for higher digits but lower case letters **a** -
+**z** for the last digit.
+
+``` bnf
+TypeBackRef:
+    Q NumberBackRef
+
+IdentifierBackRef:
+    Q NumberBackRef
+
+NumberBackRef:
+    lower-case-letter
+    upper-case-letter NumberBackRef
+```
+
+To distinguish between the type of the back reference a look-up of the
+back referenced character is necessary: An identifier back reference
+always points to a digit **0** to **9**, while a type back reference
+always points to a letter.
+
+### Type Mangling
+
+Types are mangled using a simple linear scheme:
+
+``` bnf
+Type:
+    TypeModifiersopt TypeX
+    TypeBackRef
+
+TypeX:
+    TypeArray
+    TypeStaticArray
+    TypeAssocArray
+    TypePointer
+    TypeFunction
+    TypeIdent
+    TypeClass
+    TypeStruct
+    TypeEnum
+    TypeTypedef
+    TypeDelegate
+    TypeVoid
+    TypeByte
+    TypeUbyte
+    TypeShort
+    TypeUshort
+    TypeInt
+    TypeUint
+    TypeLong
+    TypeUlong
+    TypeCent
+    TypeUcent
+    TypeFloat
+    TypeDouble
+    TypeReal
+    TypeIfloat
+    TypeIdouble
+    TypeIreal
+    TypeCfloat
+    TypeCdouble
+    TypeCreal
+    TypeBool
+    TypeChar
+    TypeWchar
+    TypeDchar
+    TypeNoreturn
+    TypeNull
+    TypeTuple
+    TypeVector
+
+TypeModifiers:
+    Const
+    Wild
+    Wild Const
+    Shared
+    Shared Const
+    Shared Wild
+    Shared Wild Const
+    Immutable
+
+Shared:
+    O
+
+Const:
+    x
+
+Immutable:
+    y
+
+Wild:
+    Ng
+
+TypeArray:
+    A Type
+
+TypeStaticArray:
+    G Number Type
+
+TypeAssocArray:
+    H Type Type
+
+TypePointer:
+    P Type
+
+TypeVector:
+    Nh Type
+
+TypeFunction:
+    TypeFunctionNoReturn Type
+
+TypeFunctionNoReturn:
+    CallConvention FuncAttrsopt Parametersopt ParamClose
+
+CallConvention:
+    F       // D
+    U       // C
+    W       // Windows
+    R       // C++
+    Y       // Objective-C
+
+FuncAttrs:
+    FuncAttr
+    FuncAttr FuncAttrs
+
+FuncAttr:
+    FuncAttrPure
+    FuncAttrNothrow
+    FuncAttrRef
+    FuncAttrProperty
+    FuncAttrNogc
+    FuncAttrReturn
+    FuncAttrScope
+    FuncAttrTrusted
+    FuncAttrSafe
+    FuncAttrLive
+```
+
+Function attributes are emitted in the order as listed above, with the
+exception of
+`return` and
+`scope`.
+`return` comes
+before `scope`
+when `this` is
+a [`return scope`](../spec/function.html#return-scope-parameters) parameter,
+and after
+`scope` when
+`this` is a
+[`scope`](../spec/function.html#scope-parameters)
+and [`return ref`](../spec/function.html#return-ref-parameters) parameter.
+
+``` bnf
+FuncAttrPure:
+    Na
+
+FuncAttrNogc:
+    Ni
+
+FuncAttrNothrow:
+    Nb
+
+FuncAttrProperty:
+    Nd
+
+FuncAttrRef:
+    Nc
+
+FuncAttrReturn:
+    Nj
+
+FuncAttrScope:
+    Nl
+
+FuncAttrTrusted:
+    Ne
+
+FuncAttrSafe:
+    Nf
+
+FuncAttrLive:
+    Nm
+
+Parameters:
+    Parameter
+    Parameter Parameters
+
+Parameter:
+    Parameter2
+    M Parameter2     // scope
+    Nk Parameter2    // return
+
+Parameter2:
+    Type
+    I Type     // in
+    J Type     // out
+    K Type     // ref
+    L Type     // lazy
+
+ParamClose:
+    X     // variadic T t...) style
+    Y     // variadic T t,...) style
+    Z     // not variadic
+
+TypeIdent:
+    I QualifiedName
+
+TypeClass:
+    C QualifiedName
+
+TypeStruct:
+    S QualifiedName
+
+TypeEnum:
+    E QualifiedName
+
+TypeTypedef:
+    T QualifiedName
+
+TypeDelegate:
+    D TypeModifiersopt TypeFunction
+
+TypeVoid:
+    v
+
+TypeByte:
+    g
+
+TypeUbyte:
+    h
+
+TypeShort:
+    s
+
+TypeUshort:
+    t
+
+TypeInt:
+    i
+
+TypeUint:
+    k
+
+TypeLong:
+    l
+
+TypeUlong:
+    m
+
+TypeCent:
+    zi
+
+TypeUcent:
+    zk
+
+TypeFloat:
+    f
+
+TypeDouble:
+    d
+
+TypeReal:
+    e
+
+TypeIfloat:
+    o
+
+TypeIdouble:
+    p
+
+TypeIreal:
+    j
+
+TypeCfloat:
+    q
+
+TypeCdouble:
+    r
+
+TypeCreal:
+    c
+
+TypeBool:
+    b
+
+TypeChar:
+    a
+
+TypeWchar:
+    u
+
+TypeDchar:
+    w
+
+TypeNoreturn:
+    Nn
+
+TypeNull:
+    n
+
+TypeTuple:
+    B Parameters Z
+```
+
+## Function Calling Conventions
+
+The `extern (C)` and
+`extern (D)`
+calling convention matches the C calling convention used by the
+supported C compiler on the host system. Except that the extern (D)
+calling convention for Windows x86 is described here.
+
+### Register Conventions
+
+- EAX, ECX, EDX are scratch registers and can be destroyed by a
+  function.
+- EBX, ESI, EDI, EBP must be preserved across function calls.
+- EFLAGS is assumed destroyed across function calls, except for the
+  direction flag which must be forward.
+- The FPU stack must be empty when calling a function.
+- The FPU control word must be preserved across function calls.
+- Floating point return values are returned on the FPU stack. These must
+  be cleaned off by the caller, even if they are not used.
+
+### Return Value
+
+- The types bool, byte, ubyte, short, ushort, int, uint, pointer,
+  Object, and interfaces are returned in EAX.
+- long and ulong are returned in EDX,EAX, where EDX gets the most
+  significant half.
+- float, double, real, ifloat, idouble, ireal are returned in ST0.
+- cfloat, cdouble, creal are returned in ST1,ST0 where ST1 is the real
+  part and ST0 is the imaginary part.
+- Dynamic arrays are returned with the pointer in EDX and the length in
+  EAX.
+- Associative arrays are returned in EAX.
+- References are returned as pointers in EAX.
+- Delegates are returned with the pointer to the function in EDX and the
+  context pointer in EAX.
+- 1, 2 and 4 byte structs and static arrays are returned in EAX.
+- 8 byte structs and static arrays are returned in EDX,EAX, where EDX
+  gets the most significant half.
+- For other sized structs and static arrays, the return value is stored
+  through a hidden pointer passed as an argument to the function.
+- Constructors return the this pointer in EAX.
+
+### Parameters
+
+The parameters to the non-variadic function:
+
+``` d_code
+foo(a1, a2, ..., an);
+```
+
+are passed as follows:
+
+|        |
+|--------|
+| a1     |
+| a2     |
+| ...    |
+| an     |
+| hidden |
+| this   |
+
+where *hidden* is present if needed to return a struct value, and *this*
+is present if needed as the this pointer for a member function or the
+context pointer for a nested function.
+
+The last parameter is passed in EAX rather than being pushed on the
+stack if the following conditions are met:
+
+- It fits in EAX.
+- It is not a 3 byte struct.
+- It is not a floating point type.
+
+Parameters are always pushed as multiples of 4 bytes, rounding upwards,
+so the stack is always aligned on 4 byte boundaries. They are pushed
+most significant first. **out** and **ref** are passed as pointers.
+Static arrays are passed as pointers to their first element. On Windows,
+a real is pushed as a 10 byte quantity, a creal is pushed as a 20 byte
+quantity. On Linux, a real is pushed as a 12 byte quantity, a creal is
+pushed as two 12 byte quantities. The extra two bytes of pad occupy the
+‘most significant’ position.
+
+The callee cleans the stack.
+
+The parameters to the variadic function:
+
+``` d_code
+void foo(int p1, int p2, int[] p3...)
+foo(a1, a2, ..., an);
+```
+
+are passed as follows:
+
+|        |
+|--------|
+| p1     |
+| p2     |
+| a3     |
+| hidden |
+| this   |
+
+The variadic part is converted to a dynamic array and the rest is the
+same as for non-variadic functions.
+
+The parameters to the variadic function:
+
+``` d_code
+void foo(int p1, int p2, ...)
+foo(a1, a2, a3, ..., an);
+```
+
+are passed as follows:
+
+|                                                                         |
+|-------------------------------------------------------------------------|
+| an                                                                      |
+| ...                                                                     |
+| a3                                                                      |
+| a2                                                                      |
+| a1                                                                      |
+| `_`arguments |
+| hidden                                                                  |
+| this                                                                    |
+
+The caller is expected to clean the stack.
+`_argptr` is
+not passed, it is computed by the callee.
 
 ## Exception Handling
 
-### Windows x86
-Conforms to Microsoft Windows Structured Exception Handling (SEH) conventions.
+### Windows 32 bit
 
-### Linux
-Conforms to DWARF Exception Handling conventions.
+Conforms to the Microsoft Windows Structured Exception Handling
+conventions.
 
-### x64
-Uses static address range/handler tables (not compatible with MSVC x64 EH tables). Stack walking assumes EBP/RBP frame convention. Every function with EH table entries must use the EBP/RBP convention.
+### Linux, FreeBSD and OS X
 
-Each function with exception handlers gets an EH table entry with:
-- **addressRange**: Address range of the function
-- **numberOfHandlers**: Number of catch handlers
-- **handlers**: Array of handler entries, each with:
-  - **class**: Pointer to the exception class (TypeInfo)
-  - **handler**: Address of the catch block
-  - **filter**: Address of the filter function (for `catch` with filters)
+Conforms to the DWARF (debugging with attributed record formats)
+Exception Handling conventions.
+
+### Windows 64 bit
+
+Uses static address range/handler tables. It is not compatible with the
+MSVC x64 exception handling tables. The stack is walked assuming it uses
+the EBP/RBP stack frame convention. The EBP/RBP convention must be used
+for every function that has an associated EH (Exception Handler) table.
+
+For each function that has exception handlers, an EH table entry is
+generated.
+
+| **field**                                                                   | **description**                  |
+|-----------------------------------------------------------------------------|----------------------------------|
+| `void*`          | pointer to start of function     |
+| `DHandlerTable*` | pointer to corresponding EH data |
+| `uint`            | size in bytes of the function    |
+
+EH Table Entry
+
+The EH table entries are placed into the following special segments,
+which are concatenated by the linker.
+
+| **Operating System** | **Segment Name**                                                                                                                             |
+|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| Win32                | `FI`                                                                               |
+| Win64                | `._deh\$B`                                                                        |
+| Linux                | `.deh_eh`                                                                          |
+| FreeBSD              | `.deh_eh`                                                                          |
+| OS X                 | `__deh_eh`, `__DATA` |
+
+EH Table Segment
+
+The rest of the EH data can be placed anywhere, it is immutable.
+
+| **field**                                                                    | **description**                                                                                   |
+|------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `void*`           | pointer to start of function                                                                      |
+| `uint`             | offset of ESP/RSP from EBP/RBP                                                                    |
+| `uint`             | offset from start of function to return code                                                      |
+| `uint`             | number of entries in `DHandlerInfo[]` |
+| `DHandlerInfo[]` | array of handler information                                                                      |
+
+DHandlerTable
+
+| **field**                                                          | **description**                                          |
+|--------------------------------------------------------------------|----------------------------------------------------------|
+| `uint`   | offset from function address to start of guarded section |
+| `uint`   | offset of end of guarded section                         |
+| `int`    | previous table index                                     |
+| `uint`   | if != 0 offset to DCatchInfo data from start of table    |
+| `void*` | if not null, pointer to finally code to execute          |
+
+DHandlerInfo
+
+| **field**                                                                   | **description**                                                                                  |
+|-----------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| `uint`            | number of entries in `DCatchBlock[]` |
+| `DCatchBlock[]` | array of catch information                                                                       |
+
+DCatchInfo
+
+DCatchBlock
+
+**field**
+
+**description**
+
+`ClassInfo`
+
+catch type
+
+`uint`
+
+offset from EBP/RBP to catch variable
+
+`void*`,
+catch handler code
+
+## Garbage Collection
+
+The interface to this is found in Druntime's
+[core/gc/gcinterface.d](https://github.com/dlang/dmd/blob/master/druntime/src/core/gc/gcinterface.d).
+
+## ModuleInfo Instance
+
+An instance of
+[`ModuleInfo`](https://dlang.org/phobos/object.html#.ModuleInfo)
+is generated by the compiler and inserted into the object file for every
+module.
+`ModuleInfo`
+contains information about the module that is useful to the D runtime
+library:
+
+- If the module has a static constructor, static destructor, shared
+  static constructor, or shared static destructor.
+- A reference to any unit tests defined by the module.
+- An array of references to any imported modules that have one or more
+  of:
+  1.  static constructors
+  2.  static destructors
+  3.  shared static constructors
+  4.  shared static destructors
+  5.  unit tests
+  6.  transitive imports of any module that contains one or more of 1..5
+  7.  order independent constructors (currently needed for implementing
+      [*-cov*](../dmd.html#switch-cov))
+
+  This enables the runtime to run the unit tests, the module
+  constructors in a depth-first order, and the module destructors in the
+  reverse order.
+- An array of references to
+  `ClassInfo`
+  for each class defined in the module.
+
+  **Note:** this feature may be removed.
+
+`ModuleInfo`
+is defined in Druntime's
+[object.d](https://github.com/dlang/dmd/blob/master/druntime/src/object.d),
+which must match the compiler's output in both the values of flags and
+layout of fields.
+
+Modules compiled with [*-betterC*](../dmd.html#switch-betterC) do not
+have a
+`ModuleInfo`
+instance generated, because such modules must work without the D runtime
+library. Similarly, [ImportC](../spec/importc.html) modules do not
+generate a
+`ModuleInfo`.
+
+### Module Initialization and Termination
+
+All the static constructors for a module are aggregated into a single
+function, and a pointer to that function is inserted into the ctor
+member of the
+`ModuleInfo`
+instance for that module.
+
+All the static destructors for a module are aggregated into a single
+function, and a pointer to that function is inserted into the dtor
+member of the
+`ModuleInfo`
+instance for that module.
+
+### Unit Testing
+
+All the unit tests for a module are aggregated into a single function,
+and a pointer to that function is inserted into the unitTest member of
+the
+`ModuleInfo`
+instance for that module.
+
+## Runtime Helper Functions
+
+These are found in Druntime's
+[rt/](https://github.com/dlang/dmd/blob/master/druntime/src/rt/).
+
+## Symbolic Debugging
+
+D has types that are not represented in existing C or C++ debuggers.
+These are dynamic arrays, associative arrays, and delegates.
+Representing these types as structs causes problems because function
+calling conventions for structs are often different than that for these
+types, which causes C/C++ debuggers to misrepresent things. For these
+debuggers, they are represented as a C type which does match the calling
+conventions for the type.
+
+| **D type**                                                        | **C representation**                                                           |
+|-------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| dynamic array                                                     | `unsigned long long` |
+| associative array                                                 | `void*`             |
+| delegate                                                          | `long long`          |
+| `dchar` | `unsigned long`      |
+
+Types for C Debuggers
+
+For debuggers that can be modified to accept new types, the following
+extensions help them fully support the types.
+
+### Codeview Debugger Extensions
+
+The D **dchar** type is represented by the special primitive type 0x78.
+
+D makes use of the Codeview OEM generic type record indicated by
+`LF_OEM`
+(0x0015). The format is:
+
+|                   |                                                                    |                    |            |                 |                |                |
+|-------------------|--------------------------------------------------------------------|--------------------|------------|-----------------|----------------|----------------|
+| field size        | 2                                                                  | 2                  | 2          | 2               | 2              | 2              |
+| **D Type**        | **Leaf Index**                                                     | **OEM Identifier** | **recOEM** | **num indices** | **type index** | **type index** |
+| dynamic array     | `LF_OEM` | *OEM*              | 1          | 2               | @*index*       | @*element*     |
+| associative array | `LF_OEM` | *OEM*              | 2          | 2               | @*key*         | @*element*     |
+| delegate          | `LF_OEM` | *OEM*              | 3          | 2               | @*this*        | @*function*    |
+
+Codeview OEM Extensions for D
+
+where:
+
+|            |                               |
+|------------|-------------------------------|
+| *OEM*      | 0x42                          |
+| *index*    | type index of array index     |
+| *key*      | type index of key             |
+| *element*  | type index of array element   |
+| *this*     | type index of context pointer |
+| *function* | type index of function        |
+
+These extensions can be pretty-printed by
+[obj2asm](http://www.digitalmars.com/ctg/obj2asm.html). The
+[Ddbg](http://ddbg.mainia.de/releases.html) debugger supports them.

@@ -1,260 +1,532 @@
-# D Arrays Reference
+# Arrays
 
-## Overview
+## Kinds
 
-D has four kinds of arrays:
+There are four kinds of arrays:
 
-| Syntax | Description |
-|--------|-------------|
-| `type[integer]` | Static array |
-| `type[]` | Dynamic array |
-| `type*` | Pointer array |
-| `type[type]` | Associative array (hash map) |
+| **Syntax**          | **Description**                             |
+|---------------------|---------------------------------------------|
+| *type*\[*integer*\] | [Static arrays](#static-arrays)             |
+| *type*\[\]          | [Dynamic arrays](#dynamic-arrays)           |
+| *type*\*            | [Pointer arrays](#pointers)                 |
+| *type*\[*type*\]    | [Associative arrays](../spec/hash-map.html) |
 
-## Static Arrays
+Kinds of Arrays
 
-Static arrays have a length fixed at compile time:
+### Static Arrays
 
-```d
+``` d_code
 int[3] s;
 ```
 
-Key properties:
-- Total size cannot exceed 16MB
-- A dimension of 0 is allowed (no space allocated)
-- Value types — passed and returned by value
-- `.length` is a compile-time constant
-- Out-of-bounds indexing is a compile-time error
+Static arrays have a length fixed at compile time.
 
-## Dynamic Arrays
+The total size of a static array cannot exceed 16Mb.
 
-Dynamic arrays consist of a length and a pointer to the array data:
+A static array with a dimension of 0 is allowed, but no space is
+allocated for it.
 
-```d
+Static arrays are value types. They are passed to and returned by
+functions by value.
+
+**Best Practices:**
+
+1.  Use dynamic arrays for larger arrays.
+2.  Because static arrays are passed to functions by value, a larger
+    array can consume a lot of stack space. Use dynamic arrays instead.
+
+### Dynamic Arrays
+
+``` d_code
 int[] a;
 ```
 
-Key properties:
-- Multiple dynamic arrays can share all or part of the same data
-- Indexing is bounds-checked (runtime error if out of bounds)
-- Preferred over pointer arrays for safety
+Dynamic arrays consist of a length and a pointer to the array data.
+Multiple dynamic arrays can share all or parts of the array data.
 
-## Pointer Arrays
+**Best Practices:**
 
-Pointers can manipulate contiguous memory but have no associated length:
+1.  Use dynamic arrays instead of pointer arrays as much as practical.
+    Indexing of dynamic arrays are bounds checked, avoiding buffer
+    underflow and overflow problems.
 
-```d
+### Pointer Arrays
+
+``` d_code
 int* p;
 ```
 
-Key properties:
-- No bounds checking — accessing beyond the array is undefined behavior
-- Not `@safe` due to pointer arithmetic
-- Used for C interoperability and specialized systems work
+A [pointer](../spec/type.html#pointers) can manipulate a block of
+multiple contiguous values in memory. Accessing more than one value
+cannot be
+[`@safe`](../spec/memory-safe-d.html)
+as it requires [pointer arithmetic](#pointer-arithmetic). This is
+supported for interfacing with C and for specialized systems work. A
+pointer has no length associated with it, so there is no way for the
+compiler or runtime to do bounds checking, etc., on it.
 
-## Declarations
+**Best Practices:** Most conventional uses for pointers can be replaced
+with dynamic arrays,
+`ref` and
+`out`
+[parameters](../spec/function.html#parameters), and reference types.
 
-Declarations read right to left:
+## Array Declarations
 
-```d
+Declarations appear before the identifier being declared and read right
+to left, so:
+
+``` d_code
 int[] a;      // dynamic array of ints
 int[4][3] b;  // array of 3 arrays of 4 ints each
-int[][5] c;   // array of 5 dynamic arrays of ints
+int[][5] c;   // array of 5 dynamic arrays of ints.
 int*[]*[3] d; // array of 3 pointers to dynamic arrays of pointers to ints
 int[]* e;     // pointer to dynamic array of ints
 ```
 
-## Array Initialization
+## Array Initializers &amp; Literals
 
-Array literals initialize arrays:
+An [*ArrayInitializer*](#ArrayInitializer) initializes a dynamic or
+static array:
 
-```d
-auto a1 = [1, 2, 3];  // type is int[]
-auto a2 = [1u, 2, 3]; // type is uint[]
-int[2] a3 = [1, 2];   // type is int[2]
+``` d_code
+auto a1 = [1,2,3];  // type is int[], with elements 1, 2, and 3
+auto a2 = [1u,2,3]; // type is uint[], with elements 1u, 2u, and 3u
+int[2] a3 = [1,2];  // type is int[2], with elements 1, and 2
 ```
 
-Array literals can be passed directly:
+An [array literal](../spec/expression.html#array_literals) is an
+expression:
 
-```d
+``` d_code
 void f(int[] a);
 
 f([1, 2]); // pass 2 elements
-f([]);     // pass an empty array
+f([]); // pass an empty array
 ```
 
-## Array Properties
+## Array Comparison
 
-Both static and dynamic arrays support:
+For static and dynamic arrays:
 
-| Property | Description |
-|----------|-------------|
-| `.length` | Number of elements (compile-time for static, runtime for dynamic) |
-| `.ptr` | Pointer to first element (not `@safe`) |
-| `.dup` | Create a copy as a dynamic array (strips immutability/const) |
-| `.idup` | Create an immutable copy |
+- The
+  `.length`
+  property will give the number of elements in the array.
+- The [`.ptr`
+  property](#ptr-property) will give a pointer to the first element in
+  the array.
+- `a == b`
+  compares both the array lengths and array elements.
+- `a is b`
+  compares each
+  `.ptr` and
+  each
+  `.length`.
+  Note that this is deprecated for static arrays because those are value
+  types, so checking identity should not compare the
+  `.ptr`
+  fields.
 
-Static arrays also have:
-| Property | Description |
-|----------|-------------|
-| `.init` | Array literal with each element initialized to type's `.init` |
-| `.sizeof` | Total bytes (length × element size) |
-| `.tupleof` | Returns an lvalue sequence of each element |
-
-Dynamic arrays also have:
-| Property | Description |
-|----------|-------------|
-| `.init` | Returns `[]` (empty array) |
-| `.sizeof` | Size of the reference (8 on 32-bit, 16 on 64-bit) |
-| `.capacity` | Length array can grow to without reallocating |
-
-## Array Comparisons
-
-- `a == b` compares lengths and elements (deep equality)
-- `a is b` compares `.ptr` and `.length` (identity — same underlying data)
-
-```d
+``` d_code
 int[3] s = [1, 2, 3];
 int[] a = [1, 2, 3];
 
-assert(s == a);   // deep equality
-assert(s !is a);  // different memory
+assert(s.length == 3);
+assert(a.length == 3);
+assert(s == a);
+assert(s.ptr != a.ptr); // here `a` is not a slice of `s`
+assert(s !is a);
 ```
 
-## Assignment
+See also: [*RelExpression*.](../spec/expression.html#array_comparisons)
 
-- Dynamic array assignment copies the reference (not the data)
-- Static array assignment copies all elements
-- Assigning dynamic to static requires matching lengths (runtime check)
+## Array Assignment
 
-```d
+There are two broad kinds of operations to do on dynamic arrays and
+pointer arrays - those affecting the handle to the array, and those
+affecting the contents of the array. Assignment only affects the handle
+for these types.
+
+``` d_code
+int* p;
 int[3] s;
 int[] a;
 
-s = [1, 2, 3];    // OK
-s = a;             // OK if a.length == 3, else RangeError
+p = s.ptr; // p points to the first element of the array s.
+assert(p !is null);
+p = a.ptr;
+assert(p is null);
 
-a = s;             // a becomes a slice of s (no copy)
+// error, since the length of the array pointed to by p is unknown
+//s = p;
+
+//a = p;   // error, length unknown
+a = s;     // a points to the elements of s
 assert(a.ptr == s.ptr);
+
+int[] b = [1, 2, 3];
+a = b;     // a points to the same array as b does
+assert(a.ptr == b.ptr);
+assert(a is b);
 ```
+
+**Note:** The two error lines above can be made to copy elements using
+pointer [slicing](#slicing), so that the number of elements to copy is
+then known.
+
+### Static Array Assignment
+
+A static array can be assigned from a dynamic array - the data is
+copied. If the lengths do not match at runtime, a
+`RangeError`
+is thrown:
+
+``` d_code
+int[3] s;
+int[] a;
+
+//s = [1, 2]; // error
+s = [1, 2, 3]; // OK
+//s = [1, 2, 3, 4]; // error
+
+a = [4, 5, 6];
+s = a; // OK
+assert(s == a);
+assert(s.ptr != a.ptr);
+
+a = [1, 2];
+//s = a; // RangeError, length mismatch
+
+a = s;
+assert(a.ptr == s.ptr);
+//s = a; // RangeError, overlap
+```
+
+The dynamic array data must not [overlap](#overlapping-copying) with the
+static array memory. See also [Copying](#array-copying).
 
 ## Indexing
 
-Access elements by index with bounds checking:
+Indexing allows access to an element of an array:
 
-```d
-auto a = [1, 2, 3];
+``` d_code
+auto a = [1,2,3];
 assert(a[0] == 1);
 assert(a[2] == 3);
 a[2] = 4;
+assert(a[2] == 4);
+assert(a == [1,2,4]);
+//writeln(a[3]); // runtime error (unless bounds checks turned off)
 
-// a[3] // runtime error (unless bounds checks disabled)
+int[2] b = [1,2];
+assert(b[1] == 2);
+//writeln(b[2]); // compile-time error, index out of bounds
 ```
 
-Static arrays check bounds at compile time; dynamic arrays at runtime.
+Dynamic and static array indexing is [bounds checked](#bounds) by
+default.
 
-## Pointer Arithmetic
+See also [*IndexOperation*](../spec/expression.html#IndexOperation).
 
-Pointers support arithmetic but no bounds checking:
+### Pointer Arithmetic
 
-```d
-int[] a = [1, 2, 3];
+A pointer can also be indexed, but no bounds checks are done. Unlike
+arrays, a pointer value can also be used in certain arithmetic
+expressions to produce another pointer:
+
+``` d_code
+int[] a = [1,2,3];
 int* p = a.ptr;
 
 p[2] = 4;
 assert(a[2] == 4);
+writeln(p[3]); // undefined behaviour
 
+assert(p == &a[0]);
 p++; // point to a[1]
 assert(*p == 2);
 ```
 
+See [*AddExpression*](../spec/expression.html#pointer_arithmetic) for
+details.
+
 ## Slicing
 
-Slicing creates a subarray reference without copying data:
+*Slicing* an array means to specify a subarray of it. This is done by
+supplying two index expressions. The elements from the start index up
+until the end index are selected. Any item at the end index is not
+included.
 
-```d
-int[3] a = [4, 5, 6];
-int[] b = a[1..3]; // b contains [5, 6], shares memory with a
+An array slice does not copy the data, it is only another reference to
+it. Slicing produces a dynamic array.
+
+``` d_code
+int[3] a = [4, 5, 6]; // static array of 3 ints
+int[] b;
+
+b = a[1..3]; // a[1..3] is a 2 element dynamic array consisting of
+             // a[1] and a[2]
+assert(b == [5, 6]);
+assert(b.ptr == a.ptr + 1);
 
 a[2] = 3;
-assert(b == [5, 3]); // b reflects the change
+assert(b == [5, 3]);
+
+b = b[1..2];
+assert(b == [3]);
 ```
 
-- Syntax: `array[start..end]` — end is exclusive
-- `array[]` is shorthand for the full slice
-- Slicing produces a dynamic array
+Each index in the slice expression is [bounds checked](#bounds) by
+default.
 
-Convert pointers to bounds-checked arrays:
+*Expression*`[]`
+is shorthand for a slice of the entire array.
 
-```d
+Slicing is not only handy for referring to parts of other arrays, but
+for converting pointers into bounds-checked arrays:
+
+``` d_code
+int[10] a = [ 1,2,3,4,5,6,7,8,9,10 ];
+
 int* p = &a[2];
-int[] b = p[0..8]; // bounds-checked view
+writeln(p[7]);      // 10
+writeln(p[8]);      // undefined behaviour
+
+int[] b = p[0..8];  // convert pointer elements to dynamic array
+assert(b is a[2..10]);
+writeln(b);
+writeln(b[7]);      // 10
+//writeln(b[8]);    // runtime error (unless bounds checks turned off)
 ```
 
-## The `$` Length Symbol
+See also [*SliceOperation*](../spec/expression.html#SliceOperation).
 
-Within indexing or slicing, `$` represents the array's length:
+### Array Length
 
-```d
+When indexing or slicing a static or dynamic array, the symbol
+`\$`
+represents the length of the array.
+
+``` d_code
 int[4] foo;
 int[] bar;
 
-bar = foo[0 .. $];    // same as foo[0 .. foo.length]
-int last = bar[$ - 1]; // last element
-```
+// These assignments are equivalent:
+bar = foo;
+bar = foo[];
+bar = foo[0 .. 4];
+bar = foo[0 .. $];
+bar = foo[0 .. foo.length];
+assert(bar.length == 4);
 
-`$` is only valid inside `[]` expressions and not available for pointers.
+int* p = foo.ptr; // a pointer has no length property
+bar = p[0 .. 4]; // OK
+//bar = p[0 .. $]; // error, '$' is not defined, since p is not an array
+
+int i;
+//i = foo[0]+$; // error, '$' is not defined, out of scope of [ ]
+i = bar[$-1]; // retrieves last element of the array
+```
 
 ## Array Copying
 
-Slice assignment copies elements:
+When a slice expression is the left-hand side of an assignment
+expression, it means that the contents of the slice are the target of
+the assignment rather than an array reference. The right-hand side must
+implicitly convert to an array type.
 
-```d
+``` d_code
 int[3] s, t;
+int[] a;
 
-s[] = t;           // copy all elements
-s[1..2] = t[0..1]; // copy one element
-s[0..2] = t[1..3]; // copy two elements
+s = t;             // the 3 elements of t are copied into s
+s[] = t;           // the 3 elements of t are copied into s
+s[] = t[];         // the 3 elements of t are copied into s
+s[1..2] = t[0..1]; // same as s[1] = t[0]
+s[0..2] = t[1..3]; // same as s[0] = t[1], s[1] = t[2]
+//s[0..4] = t[0..4]; // error, only 3 elements in s and t
+//s[0..2] = t;       // error, operands have different lengths
+
+a = [1, 2];
+s[0..2] = a;
+assert(s == [1, 2, 0]);
+
+//a[] = s; // RangeError, lengths don't match
+a[0..2] = s[1..3];
+assert(a == [2, 0]);
 ```
 
-Setting all elements to a scalar:
+If the number of elements does not match at runtime, a
+`RangeError`
+is thrown.
 
-```d
-s[] = 3;  // all elements become 3
+**Rationale:** Indexing past the end of a slice is a programming error.
+
+### Overlapping Copying
+
+Overlapping copies are an error:
+
+``` d_code
+void main()
+{
+    int[3] s;
+
+    s[0..2] = s[1..3]; // error, overlapping copy
+    s[1..3] = s[0..2]; // error, overlapping copy
+}
 ```
 
-**Overlapping copies are errors** — D disallows them for parallel optimization safety. Use `std.algorithm.copy` for overlapping copies:
+Disallowing overlapping makes it possible for more aggressive parallel
+code optimizations than possible with the serial semantics of C.
 
-```d
+If overlapping is required, use
+[`std.algorithm.mutation.copy`](../phobos/std_algorithm_mutation.html#.copy):
+
+``` d_code
 import std.algorithm;
 int[] s = [1, 2, 3, 4];
-copy(s[1..3], s[0..2]); // overlapping copy
+
+copy(s[1..3], s[0..2]);
 assert(s == [2, 3, 3, 4]);
 ```
 
-## Concatenation
+## Array Filling
 
-The `~` operator concatenates arrays, always creating a new copy:
+If a slice operator appears as the left-hand side of an assignment
+expression, and the type of the right-hand side is the same as the
+element type of the left-hand side, then each element of the slice
+expression will be assigned to the value on the right-hand side.
 
-```d
+``` d_code
+int[3] s;
+int[] a;
+int* p;
+
+s[] = 3;
+assert(s == [3, 3, 3]);
+
+a = s;
+a[] = 1;
+assert(s == [1, 1, 1]);
+
+p = s.ptr;
+p[0..2] = 2;
+assert(s == [2, 2, 1]);
+```
+
+## Array Concatenation
+
+The binary operator
+`~` is the
+*cat* operator. It is used to concatenate arrays:
+
+``` d_code
 int[] a = [1, 2];
-assert(a ~ 3 == [1, 2, 3]);      // array + single value
-assert(a ~ [3, 4] == [1, 2, 3, 4]); // two arrays
+assert(a ~ 3 == [1, 2, 3]); // concatenate array with a single value
+
+int[] b = a ~ [3, 4];
+assert(b == [1, 2, 3, 4]); // concatenate two arrays
 ```
 
-The `~=` operator appends:
+Many languages overload the
+`+` operator
+for concatenation. This confusingly leads to a dilemma - does:
 
-```d
-a ~= b; // equivalent to a = a ~ b
+``` d_code
+"10" + 3 + 4
 ```
 
-Appending may reuse existing capacity (see capacity section).
+produce the number
+`17`, the
+string
+`"1034"` or
+the string
+`"107"` as the
+result? It isn't obvious, and the language designers wind up carefully
+writing rules to disambiguate it - rules that get incorrectly
+implemented, overlooked, forgotten, and ignored. It's much better to
+have `+` mean
+addition, and a separate operator to be array concatenation.
+
+Concatenation always creates a copy of its operands, even if one of the
+operands is a 0 length array, so:
+
+``` d_code
+auto b = [7];
+auto a = b;      // a refers to b
+assert(a is b);
+
+a = b ~ []; // a refers to a copy of b
+assert(a !is b);
+assert(a == b);
+```
+
+See also:
+[`is`
+operator](../spec/expression.html#identity_expressions).
+
+## Array Appending
+
+Similarly, the
+`~=` operator
+means append, as in:
+
+``` d_code
+a ~= b; // a becomes the concatenation of a and b
+```
+
+Appending does not always create a copy, see [setting dynamic array
+length](#resize) for details.
 
 ## Vector Operations
 
-Array-wide operations using slice syntax on the left side:
+Many array operations can be expressed at a high level rather than as a
+loop. For example, the loop:
 
-```d
+``` d_code
+T[] a, b;
+...
+for (size_t i = 0; i < a.length; i++)
+    a[i] = b[i] + 4;
+```
+
+assigns to the elements of
+`a` the
+elements of
+`b` with
+`4` added to
+each. This can also be expressed in vector notation as:
+
+``` d_code
+T[] a, b;
+...
+a[] = b[] + 4;
+```
+
+A vector operation is indicated by the slice operator appearing as the
+left-hand side of an assignment or an op-assignment expression. The
+right-hand side can be certain combinations of:
+
+- An array [*SliceOperation*](../spec/expression.html#SliceOperation) of
+  the same length and type as the left-hand side
+- A scalar expression of the same element type as the left-hand side
+
+The following operations are supported:
+
+- Unary: `-`,
+  `~`
+- Add: `+`,
+  `-`
+- Mul: `*`,
+  `/`,
+  `%`,
+- Bitwise:
+  `^`,
+  `&`,
+  `|`
+- Pow: `^^`
+
+``` d_code
 int[3] a = 0;
 int[] b = [1, 2, 3];
 
@@ -262,95 +534,426 @@ a[] += 10 - (b[] ^^ 2);
 assert(a == [9, 6, 1]);
 ```
 
-Supported operations:
-- Unary: `-`, `~`
-- Add: `+`, `-`
-- Mul: `*`, `/`, `%`
-- Bitwise: `^`, `&`, `|`
-- Pow: `^^`
+**Note:** In particular, an expression using
+[*ConditionalExpression*](../spec/expression.html#ConditionalExpression),
+[logical expressions](../spec/expression.html#logical_expressions),
+[*CmpExpression*](../spec/expression.html#CmpExpression), concatenation
+`~` or a
+function call is *not* a vector op.
 
-Constraints:
-- Left and right slices must be the same length
-- Slices must not overlap
-- Overloaded operators must be `pure nothrow @nogc`
-- Execution order is implementation-defined (may be parallel)
-- Expected to leverage SIMD/vector instructions
+The slice on the left and any slices on the right must not overlap. All
+operands are evaluated exactly once, even if the array slice has zero
+elements in it.
 
-## Multidimensional Arrays
+If the element type defines matching overloaded operators, those methods
+must be `pure nothrow @nogc`.
 
-**Jagged arrays** (dynamic): array of pointers to arrays — rows can vary in size:
+The order in which the array elements are computed is implementation
+defined, and may even occur in parallel. An application must not depend
+on this order.
 
-```d
-double[][] matrix; // jagged, non-contiguous
+**Implementation Note:** Many vector operations are expected to take
+advantage of any vector math instructions available on the target
+computer.
+
+## Rectangular Arrays
+
+Experienced FORTRAN numerics programmers know that multidimensional
+"rectangular" arrays for things like matrix operations are much faster
+than trying to access them via pointers to pointers resulting from
+"array of pointers to array" semantics. For example, the D syntax:
+
+``` d_code
+double[][] matrix;
 ```
 
-**Dense arrays** (static): contiguous rectangular block:
+declares matrix as an array of pointers to arrays. (Dynamic arrays are
+implemented as pointers to the array data.) Since the arrays can have
+varying sizes (being dynamically sized), this is sometimes called
+"jagged" arrays. Even worse for optimizing the code, the array rows can
+sometimes point to each other! Fortunately, D static arrays, while using
+the same syntax, are implemented as a fixed rectangular layout in a
+contiguous block of memory:
 
-```d
-double[6][3] matrix = 0; // 6 rows × 3 columns, contiguous
+``` d_code
+import std.stdio : writeln;
+
+double[6][3] matrix = 0; // Sets all elements to 0.
+
+void main()
+{
+    writeln(matrix); // [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]]
+}
 ```
 
-Note: declaration dimensions are right-to-left, but indexing is left-to-right:
+Note that dimensions and indices appear in opposite orders. Dimensions
+in the [declaration](#declarations) are read right to left whereas
+indices are read left to right:
 
-```d
-matrix[2][5] = 3.14; // row 2, column 5
+``` d_code
+import std.stdio : writeln;
+
+void main()
+{
+    double[6][3] matrix = 0;
+    matrix[2][5] = 3.14; // Assignment to bottom right element.
+    writeln(matrix); // [[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 3.14]]
+
+    static assert(!__traits(compiles, matrix[5][2])); // Array index out of bounds.
+}
 ```
 
-## Dynamic Array Resizing
+More information can be found at [Dlang Wiki - Dense Multidimensional
+Arrays](https://wiki.dlang.org/Dense_multidimensional_arrays).
 
-Set `.length` to resize:
+## Array Properties
 
-```d
+Static array properties are:
+
+<table>
+<caption>Static Array Properties</caption>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th class="donthyphenate"><strong>Property</strong></th>
+<th class="donthyphenate"><strong>Description</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>`.init`</td>
+<td>Returns an array literal with each element of the literal being the
+`.init`
+property of the array element type.</td>
+</tr>
+<tr class="even">
+<td>`.sizeof`</td>
+<td>Returns the array length multiplied by the number of bytes per array
+element.</td>
+</tr>
+<tr class="odd">
+<td>`.length`</td>
+<td>Returns the number of elements in the array. This is a fixed
+quantity for static arrays, known at compile-time. It is of type `size_t`.</td>
+</tr>
+<tr class="even">
+<td>[`.ptr`](#ptr-property)</td>
+<td>Returns a pointer to the first element of the array.</td>
+</tr>
+<tr class="odd">
+<td>`.dup`</td>
+<td>Create a dynamic array of the same size and copy the contents of the
+array into it. The copy will have any immutability or const stripped. If
+this conversion is invalid the call will not compile.</td>
+</tr>
+<tr class="even">
+<td>`.idup`</td>
+<td>Create a dynamic array of the same size and copy the contents of the
+array into it. The copy is typed as being immutable. If this conversion
+is invalid the call will not compile.</td>
+</tr>
+<tr class="odd">
+<td>`.tupleof`</td>
+<td>Returns an [lvalue sequence](../spec/template.html#lvalue-sequences) of each element in the array:
+``` d_code
+void foo(int, int, int) { /* ... */ }
+
+int[3] ia = [1, 2, 3];
+foo(ia.tupleof); // same as `foo(1, 2, 3);`
+
+float[3] fa;
+//fa = ia; // error
+fa.tupleof = ia.tupleof;
+assert(fa == [1F, 2F, 3F]);
+```
+</td>
+</tr>
+</tbody>
+</table>
+
+Static Array Properties
+
+Dynamic array properties are:
+
+| **Property**                                                                               | **Description**                                                                                                                                                                                     |
+|--------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `.init`                          | Returns `[]`.                                                                                                                           |
+| `.sizeof`                        | Returns the size of the dynamic array reference, which is 8 in 32-bit builds and 16 on 64-bit builds.                                                                                               |
+| [`.length`](#resize)             | Get/set number of elements in the array. It is of type `size_t`.                                                                          |
+| [`.capacity`](#capacity-reserve) | Returns the length an array can grow to without reallocating.                                                                                                                                       |
+| [`.ptr`](#ptr-property)          | Returns a pointer to the first element of the array.                                                                                                                                                |
+| `.dup`                           | Create a dynamic array of the same size and copy the contents of the array into it. The copy will have any immutability or const stripped. If this conversion is invalid the call will not compile. |
+| `.idup`                          | Create a dynamic array of the same size and copy the contents of the array into it. The copy is typed as being immutable. If this conversion is invalid the call will not compile.                  |
+
+Dynamic Array Properties
+
+Examples:
+
+``` d_code
+int* p;
+int[3] s;
+int[] a;
+
+size_t len;
+//len = p.length;   // error, pointer has no length property
+enum sl = s.length; // compile time constant
+static assert(sl == 3);
+
+len = a.length; // runtime value
+assert(len == 0);
+
+//a = p.dup; // error, length not known
+a = s.dup;   // allocates an array of 3 elements, copies
+             // elements of `s` into it
+assert(a == s[]);
+assert(a.ptr != s.ptr);
+
+int[] b = a.dup; // allocates a new array of `a.length` elements, copies
+                 // elements of `a` into it
+assert(b !is a); // b is an independent copy of a
+```
+
+### `.ptr` Property
+
+The `.ptr`
+property will give a pointer to the first element in a static or dynamic
+array. It may be a [dangling
+pointer](https://en.wikipedia.org/wiki/Dangling_pointer) if the array
+length is zero. For this reason,
+`.ptr` is not
+accessible in
+`@safe` code.
+
+A dynamic array's
+`.ptr` is
+[default-initialized](#default-initialization) to
+`null`.
+
+An array with zero length may have a non-null
+`.ptr`. That
+can occur:
+
+- From [slicing](#slicing) a dynamic array
+  `a` with
+  zero-width:
+  `a[\$..\$]`.
+- For a zero-length static array.
+
+``` d_code
+int[] a;
+assert(a.ptr is null);
+
+int[0] z;
+assert(z.ptr !is null);
+```
+
+### Setting Dynamic Array Length
+
+The `.length`
+property of a dynamic array can be set as the left-hand side of an
+`=` operator:
+
+``` d_code
 array.length = 7;
 ```
 
-- If shrinking: no reallocation, just changes length
-- If growing: reallocates in place if possible, new elements are default-initialized
-- Equivalent to `array = array[0..7]` when shrinking
+This causes the array to be reallocated in place, and the existing
+contents copied over to the new array. If the new array length is
+shorter, the array is not reallocated, and no data is copied. It is
+equivalent to slicing the array:
 
-Reallocation behavior:
-- Runtime tries to resize in place to avoid copying
-- Copies if: not GC-allocated, no spare capacity, or would overwrite another slice's data
+``` d_code
+array = array[0..7];
+```
 
-```d
+If the new array length is longer, the array is reallocated if
+necessary, preserving the existing elements. The new elements are filled
+out with the default initializer.
+
+#### Growing an Array
+
+To maximize efficiency, the runtime always tries to resize the array in
+place to avoid extra copying. It will do a copy if the new size is
+larger and either:
+
+- The array was not [allocated by the
+  GC](../spec/garbage.html#op_involving_gc).
+- There is no spare [capacity](#capacity-reserve) for the array.
+- Resizing in place would overwrite valid data still accessible in
+  another slice.
+
+``` d_code
 char[] a = new char[20];
 char[] b = a[0..10];
 char[] c = a[10..20];
+char[] d = a;
 
-b.length = 15; // reallocates (would overwrite c)
-c.length = 12; // may reallocate in place if space allows
+b.length = 15; // always reallocates because extending in place would
+               // overwrite other data in a.
+b[11] = 'x';   // a[11] and c[1] are not affected
+assert(a[11] == char.init);
+
+d.length = 1;
+assert(d.ptr == a.ptr); // unchanged
+
+d.length = 20; // also reallocates, because doing this will overwrite a and c
+assert(d.ptr != a.ptr);
+
+c.length = 12; // may reallocate in place if space allows, because nothing
+               // was allocated after c.
+c[5] = 'y';    // may affect contents of a, but not b or d because those
+               // were reallocated.
+
+a.length = 25; // This always reallocates because if c extended in place,
+               // then extending a would overwrite c.  If c didn't
+               // reallocate in place, it means there was not enough space,
+               // which will still be true for a.
+a[15] = 'z';   // does not affect c, because either a or c has reallocated.
 ```
 
-Use `.dup` to guarantee a unique array before resizing.
+To guarantee copying behavior, use the
+`.dup`
+property to ensure a unique array that can be resized.
 
-## Capacity and Reserve
+**Note:** These issues also apply to [appending
+arrays](#array-appending) with the
+`~=` operator.
+Concatenation using the
+`~` operator
+is not affected since it always reallocates.
 
-`.capacity` returns the maximum length an array can grow to without reallocating:
+Resizing a dynamic array is a relatively expensive operation. So, while
+the following method of filling an array:
 
-```d
+``` d_code
+void fun()
+{
+    int[] array;
+    while (1)
+    {
+        import core.stdc.stdio : getchar;
+        auto c = getchar;
+        if (!c)
+            break;
+        ++array.length;
+        array[array.length - 1] = c;
+    }
+}
+```
+
+will work, it will be inefficient. A more practical approach would be to
+minimize the number of resizes:
+
+``` d_code
+void fun()
+{
+    int[] array;
+    array.length = 100;        // guess
+    int i;
+    for (i = 0; ; i++)
+    {
+        import core.stdc.stdio : getchar;
+        auto c = getchar;
+        if (!c)
+            break;
+        if (i == array.length)
+            array.length *= 2;
+        array[i] = c;
+    }
+    array.length = i;
+}
+```
+
+Base selection of the initial size on expected common use cases, which
+can be determined by instrumenting the code, or simply using good
+judgement. For example, when gathering user input from the console -
+it's unlikely to be longer than 80.
+
+### `capacity` and `reserve`
+
+The `capacity`
+property gives the maximum length a dynamic array can grow to without
+reallocating. The spare capacity for an array *a* is
+`a.capacity - a.length`. The capacity for a slice is zero:
+
+- If it does not point to GC-allocated dynamic array memory.
+- By default, when an element has been stored after the slice.
+
+``` d_code
 int[] a;
-a.length = 3;
+assert(a.capacity == 0);
+a.length = 3; // may allocate spare capacity too
 assert(a.capacity >= 3);
+
+auto b = a[1..3];
+assert(b.capacity >= 2); // either a or b can append into any spare capacity
+b = a[0..2];
+assert(b.capacity == 0);
 ```
 
-Capacity is zero if:
-- Not GC-allocated memory
-- An element has been stored after the slice
+**Rationale:** This behaviour helps prevent accidental overwriting of
+elements in another slice. It is also necessary to protect immutable
+elements from being overwritten.
 
-`reserve()` requests minimum capacity:
+The [`reserve`](../phobos/object.html#.reserve)
+function requests a minimum capacity for an array. It returns the new
+capacity, which may be more than requested. Any spare capacity can be
+used by the [append operator](#array-appending) or
+`.length`
+assignment.
 
-```d
+``` d_code
 int[] array;
-const size_t cap = array.reserve(10);
-assert(cap >= 10);
-assert(array.length == 0); // length unchanged
+const size_t cap = array.reserve(10); // request
+assert(cap >= 10); // allocated may be more than request
+assert(array.ptr != null);
+assert(array.length == 0);
 
-array ~= [1, 2, 3]; // grows in place, no reallocation
+int[] copy = array;
+assert(copy.capacity == cap); // array and copy have same capacity
+array ~= [1, 2, 3, 4, 5]; // grow in place
+assert(cap == array.capacity); // array memory was not reallocated
+assert(copy.ptr == array.ptr);
+assert(copy.capacity == 0);
+copy ~= 0; // allocates a new array
+assert(copy.ptr != array.ptr);
+assert(array[0] == 1);
 ```
 
-`assumeSafeAppend()` regains capacity after shrinking (use with caution):
+Above,
+`copy`'s
+length remains zero but it points to the same memory allocated by the
+`reserve`
+call. Because
+`array` is
+then appended to,
+`copy.ptr + 0`
+no longer points to unused memory - instead that is the address of
+`array[0]`.
+So
+`copy.capacity`
+will be zero to prevent any appending to
+`copy` from
+overwriting elements in
+`array`.
 
-```d
+**Note:** The runtime uses the last element of a slice to track the
+start of the spare capacity for the memory allocation.
+
+When an array with spare capacity has its length reduced, or is assigned
+a slice of itself that ends before the previous last element, the
+capacity will be zero.
+
+The `@system`
+function
+[`assumeSafeAppend`](../phobos/object.html#.assumeSafeAppend)
+allows the capacity to be regained, but care must be taken not to
+overwrite immutable elements that may exist in another slice.
+
+``` d_code
 int[] a = [1, 2, 3];
 a.length--;
 assert(a.capacity == 0);
@@ -358,29 +961,605 @@ a.assumeSafeAppend();
 assert(a.capacity >= 3);
 ```
 
-**Best practice**: Avoid heavy `.capacity` use in performance-critical code. Use `std.array.Appender` for efficient array building.
+**Note:** Accessing
+`.capacity`
+may require the runtime to acquire a global lock and perform a cache
+lookup.
 
-## Bounds Checking
+**Best Practices:** Avoid intensive use of
+`.capacity` in
+performance-sensitive code. Instead, track the capacity locally when
+building an array via a unique reference. E.g.
+[`std.array.Appender`](../phobos/std_array.html#.Appender).
 
-Indexing outside bounds throws `ArrayIndexError` at runtime (or compile-time for static arrays). Programs must not rely on bounds checking for correctness — it can be disabled with compiler flags.
+### Functions as Array Properties
 
-## Default Initialization
+See [Uniform Function Call Syntax
+(UFCS)](../spec/function.html#pseudo-member).
 
-- Dynamic arrays default to `null` (length 0, ptr null)
-- Static arrays are zero-initialized
-- Pointer arrays are not automatically initialized
+## Array Bounds Checking
 
-## The `.ptr` Property
+It is an error to index an array with an index that is less than 0 or
+greater than or equal to the array length. If an index is out of bounds,
+an
+`ArrayIndexError`
+is thrown if detected at runtime, and an error is raised if detected at
+compile time. A program may not rely on array bounds checking happening,
+for example, the following program is incorrect:
 
-Returns a pointer to the first element. Not `@safe` because:
-- May be a dangling pointer if length is zero
-- Empty dynamic arrays have `.ptr == null`
-- Zero-length static arrays may have non-null `.ptr`
-
-```d
-int[] a;
-assert(a.ptr is null);
-
-int[0] z;
-assert(z.ptr !is null); // static array has stack address
+``` d_code
+void main()
+{
+    import core.exception;
+    try
+    {
+        auto array = [1, 2];
+        for (auto i = 0; ; i++)
+        {
+            array[i] = 5;
+        }
+    }
+    catch (ArrayIndexError)
+    {
+        // terminate loop
+    }
+}
 ```
+
+The loop is correctly written:
+
+``` d_code
+void main()
+{
+    auto array = [1, 2];
+    for (auto i = 0; i < array.length; i++)
+    {
+        array[i] = 5;
+    }
+}
+```
+
+**Implementation Note:** Compilers should attempt to detect array bounds
+errors at compile time, for example:
+
+``` d_code
+int[3] foo;
+int x = foo[3]; // error, out of bounds
+```
+
+Insertion of array bounds checking code at runtime should be turned on
+and off with a compile time switch.
+
+**Undefined Behavior:** An out of bounds memory access will cause
+undefined behavior, therefore array bounds check is normally enabled in
+`@safe`
+functions. The runtime behavior is part of the language semantics.
+
+See also [Safe Functions](../spec/function.html#safe-functions).
+
+### Disabling Array Bounds Checking
+
+Insertion of array bounds checking code at runtime may be turned off
+with a compiler switch
+[`-boundscheck`](../dmd.html#switch-boundscheck).
+
+If the bounds check in
+`@system` or
+`@trusted`
+code is disabled, the code correctness must still be guaranteed by the
+code author.
+
+On the other hand, disabling the bounds check in
+`@safe` code
+will break the guaranteed memory safety by compiler. It's not
+recommended unless motivated by speed measurements.
+
+## Array Initialization
+
+### Default Initialization
+
+- Pointers are initialized to
+  `null`.
+- Static array contents are initialized to the [default
+  initializer](../spec/property.html#init) for the array element type.
+- Dynamic arrays are initialized to having 0 elements and a null
+  `.ptr`.
+- Associative arrays are initialized to having 0 elements.
+
+### Length Initialization
+
+The `new`
+expression can be used to allocate a dynamic array with a specified
+length by specifying its type and then using the
+`(size)`
+syntax:
+
+``` d_code
+int[] i = new int[](5);
+i = new int[5]; // same allocation, alternate syntax
+assert(i.length == 5);
+
+int[][] j = new int[][](10, 5);
+assert(j.length == 10);
+assert(j[0].length == 5);
+```
+
+See [*NewExpression*](../spec/expression.html#NewExpression) for
+details.
+
+### Void Initialization
+
+Void initialization happens when the
+[*Initializer*](../spec/declaration.html#Initializer) for an array
+declaration is
+`void`. For a
+static array, it means no initialization is done - i.e. the contents of
+the array will be undefined. This is most useful as an efficiency
+optimization.
+
+``` d_code
+int[256] arr = void; // elements of `arr` have undefined bit-patterns
+```
+
+**Best Practices:** Void initializations are an advanced technique and
+should only be used when profiling indicates that it matters.
+
+To void initialise the *elements* of a dynamic array use
+[`std.array.uninitializedArray`](../phobos/std_array.html#.uninitializedArray).
+
+### Array Initializers
+
+``` bnf
+ArrayInitializer:
+    [ ArrayElementInitializersopt ]
+
+ArrayElementInitializers:
+    ArrayElementInitializer
+    ArrayElementInitializer ,
+    ArrayElementInitializer , ArrayElementInitializers
+
+ArrayElementInitializer:
+    NonVoidInitializer
+    AssignExpression : NonVoidInitializer
+```
+
+An *ArrayInitializer* is a list of array element values enclosed in
+`[ ]`. The
+values can be optionally preceded by an index and a
+`:`. If an
+index is not supplied, it is set to the previous index plus 1, or 0 if
+it is the first value. Any missing elements will be initialized to the
+default value of the element type.
+
+``` d_code
+int[3] a = [ 1:2, 3 ]; // a[0] = 0, a[1] = 2, a[2] = 3
+
+assert(a == [0, 2, 3]);
+```
+
+This is most handy when the array indices are given by
+[enums](../spec/enum.html):
+
+``` d_code
+enum Color { red, blue, green }
+
+int[Color.max + 1] value =
+  [ Color.blue :6,
+    Color.green:2,
+    Color.red  :5 ];
+
+assert(value == [5, 6, 2]);
+```
+
+Any indices must be known at compile-time. Note that if the array type
+is not specified and every element has an index, it will be inferred as
+an [associative array
+literal](../spec/expression.html#associative_array_literals).
+
+``` d_code
+int n = 4;
+auto aa = [0:1, 3:n]; // associative array `int[int]`
+
+int[] a = [1, 3:n, 5];
+assert(a == [1, 0, 0, n, 5]);
+
+//int[] e = [n:2]; // error, n not known at compile-time
+```
+
+### Static Initialization of Statically Allocated Arrays
+
+All elements of a static array can be initialized to a specific value
+with:
+
+``` d_code
+int[4] a = 42; // set all elements of a to 42
+
+assert(a == [42, 42, 42, 42]);
+```
+
+These arrays are statically allocated when they appear in global scope.
+Otherwise, they need to be marked with
+`const` or
+`static`
+storage classes to make them statically allocated arrays.
+
+#### String Literal Initializers
+
+A static array of character type is
+[default-initialized](#default-initialization) the same as other static
+arrays. However, when initialized from a string literal:
+
+- The literal can be of a shorter length than the array.
+- Any remaining elements are initialized to
+  `\0`.
+
+``` d_code
+char[10] s1;
+assert(s1[9] == '\xFF'); // char.init
+
+char[10] s2 = "hi";
+assert(s2[9] == '\0');
+```
+
+**Rationale:** A mutable character array's
+`.ptr`
+property can be used to obtain a C string (if it has an element which is
+zero). When that array is initialized with a shorter string literal,
+it's likely the subsequent code will need zero-termination.
+
+## Special Array Types
+
+### Strings
+
+A string is an array of [immutable](../spec/const3.html#immutable_type)
+(read-only) characters. String literals essentially are an easy way to
+write character array literals.
+
+``` d_code
+char[] arr;
+//arr = "abc";          // error, cannot implicitly convert expression `"abc"` of type `string` to `char[]`
+arr = "abc".dup;        // ok, allocates mutable copy
+
+string str1 = "abc";    // ok, same types
+//str1 = arr;           // error, cannot implicitly convert expression `arr` of type `char[]` to `string`
+str1 = arr.idup;        // ok, allocates an immutable copy of elements
+assert(str1 == "abc");
+
+string str2 = str1;     // ok, mutable slice of same immutable array contents
+```
+
+The name
+`string` is
+aliased to
+`immutable(char)[]`.
+The type
+`immutable(char)[]`
+represents an array of
+`immutable char`s. However, the reference to the string is mutable.
+
+``` d_code
+immutable(char)[] s = "foo";
+s[0] = 'a';  // error, s[0] is immutable
+s = "bar";   // ok, s itself is not immutable
+```
+
+If the reference to the string needs to be immutable as well, it can be
+declared `immutable char[]` or
+`immutable string`:
+
+``` d_code
+immutable char[] s = "foo";
+s[0] = 'a';  // error, s refers to immutable data
+s = "bar";   // error, s is immutable
+```
+
+Strings can be copied, compared, concatenated, and appended:
+
+``` d_code
+string s1;
+immutable s2 = "ello";
+s1 = s2;
+s1 = "h" ~ s1;
+if (s1 > "farro")
+    s1 ~= " there";
+
+assert(s1 == "hello there");
+```
+
+with array semantics. Any generated temporaries get cleaned up by the
+garbage collector (or by using
+`alloca()`).
+Not only that, this works with any array not just a special String
+array.
+
+#### String Literal Types
+
+The type of a [string literal](../spec/expression.html#string_literals)
+is determined by the semantic phase of compilation. The type is
+determined by implicit conversion rules. If there are two equally
+applicable implicit conversions, the result is an error. To disambiguate
+these cases, a cast or a postfix of
+`c`,
+`w` or
+`d` can be
+used:
+
+``` d_code
+cast(immutable(wchar)[]) "abc" // this is an array of wchar characters
+"abc"w                         // so is this
+```
+
+String literals that do not have a postfix character and that have not
+been cast can be implicitly converted between
+`string`,
+`wstring`, and
+`dstring` (see
+below) as necessary.
+
+``` d_code
+void fun()
+{
+    char c;
+    wchar w;
+    dchar d;
+
+    c = 'b';     // c is assigned the character 'b'
+    w = 'b';     // w is assigned the wchar character 'b'
+    //w = 'bc';  // error - only one wchar character at a time
+    w = "b"[0];  // w is assigned the wchar character 'b'
+    w = "\r"[0]; // w is assigned the carriage return wchar character
+    d = 'd';     // d is assigned the character 'd'
+}
+```
+
+#### Strings and Unicode
+
+String data is encoded as follows:
+
+| **Alias**                                                           | **Type**                                                                         | **Encoding** |
+|---------------------------------------------------------------------|----------------------------------------------------------------------------------|--------------|
+| `string`  | `immutable(char)[]` | UTF-8        |
+| `wstring` | `immutable(wchar)[]` | UTF-16       |
+| `dstring` | `immutable(dchar)[]` | UTF-32       |
+
+Note that built-in comparison operators operate on a [code
+unit](http://www.unicode.org/glossary/#code_unit) basis. The end result
+for valid strings is the same as that of [code
+point](http://www.unicode.org/glossary/#code_point) for [code
+point](http://www.unicode.org/glossary/#code_point) comparison as long
+as both strings are in the same [normalization
+form](http://www.unicode.org/glossary/#normalization_form). Since
+normalization is a costly operation not suitable for language primitives
+it's assumed to be enforced by the user.
+
+The standard library lends a hand for comparing strings with mixed
+encodings (by transparently decoding, see
+[`std.algorithm.cmp`](../phobos/std_algorithm.html#.cmp)),
+[case-insensitive comparison](../phobos/std_uni.html#.icmp) and
+[normalization](../phobos/std_uni.html#.normalize).
+
+Last but not least, a desired string sorting order differs by culture
+and language and is usually nothing like code point for code point
+comparison. The natural order of strings is obtained by applying [the
+Unicode collation algorithm](http://www.unicode.org/reports/tr10/) that
+should be implemented in the standard library.
+
+#### Character Pointers and C strings
+
+A pointer to a character can be generated:
+
+``` d_code
+string str = "abcd";
+immutable(char)* p = &str[3]; // pointer to 4th element
+assert(*p == 'd');
+p = str.ptr; // pointer to 1st element
+assert(*p == 'a');
+```
+
+Only string *literals* are zero-terminated in D. In general, when
+transferring a pointer to string data to C, append a terminating
+`'\0'`:
+
+``` d_code
+string str = "ab";
+assert(str.ptr[2] == '\0'); // OK
+str ~= "cd";
+// str is no longer zero-terminated
+str ~= "\0";
+assert(str[4] == '\0'); // OK
+str.length = 2;
+// str is no longer correctly zero-terminated
+assert(str.ptr[2] != '\0');
+```
+
+The function
+[`std.string.toStringz`](../phobos/std_string.html#.toStringz)
+can also be used.
+
+#### Example: `printf`
+
+[`core.stdc.stdio.printf`](../phobos/core_stdc_stdio.html#.printf)
+is a C function and is not part of D.
+`printf()`
+will print C strings, which are 0 terminated. There are two ways to use
+`printf()`
+with D strings. The first is to add a terminating 0:
+
+``` d_code
+str ~= "\0";
+printf("the string is '%s'\n", str.ptr);
+```
+
+or:
+
+``` d_code
+import std.string;
+printf("the string is '%s'\n", std.string.toStringz(str));
+```
+
+String literals already have a 0 appended to them, so can be used
+directly:
+
+``` d_code
+printf("the string is '%s'\n", "string literal".ptr);
+```
+
+So, why does the first string literal to
+`printf` not
+need the
+`.ptr`? The
+first parameter is prototyped as a
+`const(char)*`,
+and a string literal can be implicitly converted to a
+`const(char)*`.
+The rest of the arguments to
+`printf`,
+however, are variadic (specified by
+`...`), and a
+string literal typed
+`immutable(char)[]`
+cannot be passed to variadic parameters.
+
+The second way is to use the precision specifier. The length comes
+first, followed by the pointer:
+
+``` d_code
+printf("the string is '%.*s'\n", cast(int)str.length, str.ptr);
+```
+
+The best way is to use
+[`std.stdio.writefln`](../phobos/std_stdio.html#.writefln),
+which can handle D strings:
+
+``` d_code
+import std.stdio;
+writefln("the string is '%s'", str);
+```
+
+### Void Arrays
+
+There are special types of array with a
+[`void`](../spec/type.html#void)
+element type which can hold arrays of any kind. Void arrays are used for
+low-level operations where some kind of array data is being handled, but
+the exact type of the array elements are unimportant. The
+`.length` of a
+void array is the length of the data in bytes, rather than the number of
+elements in its original type. Array indices in slicing operations are
+interpreted as byte indices. A void array cannot be indexed.
+
+Another array can be [copied](#array-copying) into a void array's
+elements, but not in a
+[`@safe`
+function](../spec/function.html#safe-functions). This is because the
+void array may hold pointers. A void array cannot be
+[filled](#array-setting).
+
+Arrays of any type can be [implicitly
+converted](../spec/type.html#implicit-conversions) to a (tail qualified)
+void array - the compiler inserts the appropriate calculations so that
+the `.length`
+of the resulting array's size is in bytes rather than number of
+elements. Void arrays cannot be converted back to the original type
+without using an [array cast](../spec/expression.html#cast_array), and
+it is an error to convert to an array type whose element size does not
+evenly divide the length of the void array.
+
+``` d_code
+void main()
+{
+    int[] data1 = [1,2,3];
+
+    void[] arr = data1;            // OK, int[] implicit converts to void[].
+    assert(data1.length == 3);
+    assert(arr.length == 12);      // length is implicitly converted to bytes.
+
+    arr[0..4] = [5];               // Assign first 4 bytes to 1 int element
+    assert(data1 == [5,2,3]);
+
+    arr ~= [6];                    // Append the 4 bytes of an int
+    //data1 = arr;                 // Error: void[] does not implicitly
+                                   // convert to int[].
+    int[] data2 = cast(int[]) arr; // OK, can convert with explicit cast.
+    assert(data2 is arr);          // both point to the same set of bytes
+    assert(data2 == [5,2,3,6]);
+}
+```
+
+``` d_code
+void main()
+{
+    void[] arr = new void[12];
+    long[] bad = cast(long[]) arr; // Runtime error: long.sizeof == 8, which
+                                   // does not divide arr.length, which is 12
+                                   // bytes.
+}
+```
+
+Void arrays can be static arrays if their length is known at
+compile-time. The length is specified in bytes:
+
+``` d_code
+void main()
+{
+    byte[2] x;
+    int[2] y;
+
+    void[2] a = x; // OK, lengths match
+    void[2] b = y; // Error: int[2] is 8 bytes long, doesn't fit in 2 bytes.
+}
+```
+
+While it may seem that void arrays are just fancy syntax for
+`ubyte[]`,
+there is a subtle distinction. The garbage collector generally will not
+scan
+`ubyte[]`
+arrays for pointers,
+`ubyte[]`
+being presumed to contain only pure byte data, not pointers. However, it
+*will* scan
+`void[]`
+arrays for pointers, since such an array may have been implicitly
+converted from an array of pointers or an array of elements that contain
+pointers. Allocating an array that contains pointers as
+`ubyte[]`
+may run the risk of the GC collecting live memory if these pointers are
+the only remaining references to their targets.
+
+## Implicit Conversions
+
+A pointer
+`T*` can be
+implicitly converted to one of the following:
+
+- `void*`
+
+A static array
+`T[dim]` can
+be implicitly converted to one of the following
+(`U` is a base
+class of `T`):
+
+- `T[]`
+- `const(U)[]`
+- `const(U[])`
+- `void[]`
+
+A dynamic array
+`T[]` can be
+implicitly converted to one of the following
+(`U` is a base
+class of `T`):
+
+- `const(U)[]`
+- `const(U[])`
+- `void[]`
+
+Array literals can also be implicitly converted to static array types.
+See [Array Literals](../spec/expression.html#array_literals) for
+details.
+
+String literals can also be implicitly converted to static array types
+and character pointer types. See [String
+Literals](../spec/expression.html#string_literals) for details.

@@ -1,89 +1,125 @@
 # Floating-Point
 
-## Precision
+## Floating-Point Intermediate Values
 
-Floating-point operations and intermediate values may use greater precision than the operand types. The type specifies minimum precision, not maximum.
+For floating-point operations and expression intermediate values, a
+greater precision can be used than the type of the expression. Only the
+minimum precision is set by the types of the operands, not the maximum.
+**Implementation Note:** On Intel x86 machines, for example, it is
+expected (but not required) that the intermediate calculations be done
+to the full 80 bits of precision implemented by the hardware.
 
-- On Intel x86, intermediate calculations may use full 80-bit extended precision
-- Floating-point constant folding is done in `real` or greater precision
-- Always follows IEEE-754 rules with round-to-nearest
+Execution of floating-point expressions may yield a result of greater
+precision than dictated by the source.
 
-## Constant Folding
+## Floating-Point Constant Folding
 
-Floating-point constants are internally represented in at least `real` precision. Extra precision is available for constant folding, and committing to result precision is done as late as possible:
+Regardless of the type of the operands, floating-point constant folding
+is done in
+`real` or
+greater precision. It is always done following
+[IEEE-754](https://standards.ieee.org/standard/754-2019.html) rules and
+round-to-nearest is used.
 
-```d
+Floating-point constants are internally represented in the
+implementation in at least
+`real`
+precision, regardless of the constant's type. The extra precision is
+available for constant folding. Committing to the precision of the
+result is done as late as possible in the compilation process. For
+example:
+
+``` d_code
 const float f = 0.2f;
-writeln(f - 0.2);  // prints 0 (constant folded at high precision)
-
-static float f2 = 0.2f;
-writeln(f2 - 0.2);  // prints 2.98023e-09 (not constant folded)
+writeln(f - 0.2);
 ```
 
-Hex floating-point constants can represent exact bit patterns unaffected by rounding:
+will print 0. A non-const static variable's value cannot be propagated
+at compile time, so:
 
-```d
-const float f = 0x1.99999ap-3f;  // exact representation of 0.2f
+``` d_code
+static float f = 0.2f;
+writeln(f - 0.2);
 ```
 
-## Compiler Optimizations
+will print 2.98023e-09. Hex floating-point constants can also be used
+when specific floating-point bit patterns are needed that are unaffected
+by rounding. To find the hex value of 0.2f:
 
-Different compiler settings, optimization levels, and inlining can affect constant folding opportunities, so floating-point results may vary.
+``` d_code
+import std.stdio;
 
-## Rounding Modes
+void main()
+{
+    writefln("%a", 0.2f);
+}
+```
 
-IEEE 754 defines 4 rounding modes, accessible via `core.stdc.fenv`. If the rounding mode is changed within a function, it must be restored before exit.
+which is 0x1.99999ap-3. Using the hex constant:
 
-## IEEE 754 Status Flags
+``` d_code
+const float f = 0x1.99999ap-3f;
+writeln(f - 0.2);
+```
 
-| Flag | Description |
-|------|-------------|
-| `FE_INVALID` | Invalid operation |
-| `FE_DENORMAL` | Denormal operand |
-| `FE_DIVBYZERO` | Division by zero |
-| `FE_OVERFLOW` | Overflow |
-| `FE_UNDERFLOW` | Underflow |
-| `FE_INEXACT` | Inexact result |
+prints 2.98023e-09.
 
-Accessed via `core.stdc.fenv`.
+Different compiler settings, optimization settings, and inlining
+settings can affect opportunities for constant folding, therefore the
+results of floating-point calculations may differ depending on those
+settings.
 
-## Disallowed Transformations
+## Rounding Control
 
-The following transformations are not allowed because they may produce different results under IEEE rules:
+IEEE 754 floating-point arithmetic includes the ability to set 4
+different rounding modes. These are accessible via the functions in
+`core.stdc.fenv`.
 
-| Transformation | Reason |
-|---|---|
-| `x + 0 → x` | Invalid if x is -0 |
-| `x - 0 → x` | Invalid if x is ±0 with rounding toward -∞ |
-| `-x ↔ 0 - x` | Invalid if x is +0 |
-| `x - x → 0` | Invalid if x is NaN or ±∞ |
-| `x - y ↔ -(y - x)` | (1-1=+0) whereas -(1-1)=-0 |
-| `x * 0 → 0` | Invalid if x is NaN or ±∞ |
-| `x / c ↔ x * (1/c)` | Only valid if (1/c) yields exact result |
-| `x != x → false` | Invalid if x is NaN |
-| `x == x → true` | Invalid if x is NaN |
-| `x !op y ↔ !(x op y)` | Invalid if x or y is NaN |
+If the floating-point rounding mode is changed within a function, it
+must be restored before the function exits. If this rule is violated
+(for example, by the use of inline asm), the rounding mode used for
+subsequent calculations is undefined.
 
-Transformations that alter side effects are also invalid.
+## Exception Flags
 
-## Key Types
+IEEE 754 floating-point arithmetic can set several flags based on what
+happened with a computation:
 
-| Type | Size | Description |
-|------|------|-------------|
-| `float` | 32-bit | Single precision (IEEE 754 binary32) |
-| `double` | 64-bit | Double precision (IEEE 754 binary64) |
-| `real` | Platform | Extended precision (80-bit on x86, 64-bit on x64) |
+|                                                                          |
+|--------------------------------------------------------------------------|
+| `FE_INVALID`   |
+| `FE_DENORMAL`  |
+| `FE_DIVBYZERO` |
+| `FE_OVERFLOW`  |
+| `FE_UNDERFLOW` |
+| `FE_INEXACT`   |
 
-## Special Values
+These flags can be set/reset via the functions in
+`core.stdc.fenv`.
 
-- `NaN` (Not a Number): result of invalid operations (0/0, sqrt(-1))
-- `+∞` and `-∞`: overflow or division by zero
-- `+0` and `-0`: signed zeros
+## Floating-Point Transformations
 
-## Best Practices
+An implementation may perform transformations on floating-point
+computations in order to reduce their strength.
 
-1. Use hex floating-point constants (`0x1.99999ap-3f`) for exact bit patterns
-2. Don't rely on floating-point equality comparisons
-3. Be aware that `const` vs `static` affects constant folding
-4. Restore rounding mode before function exit if changed
-5. Use `core.stdc.fenv` for rounding mode and status flag control
+Not all transformations are valid: The following transformations of
+floating-point expressions are not allowed because under IEEE rules they
+could produce different results.
+
+| **transformation**              | **comments**                                      |
+|---------------------------------|---------------------------------------------------|
+| *x* + 0 → *x*                   | not valid if *x* is -0                            |
+| *x* - 0 → *x*                   | not valid if *x* is ±0 and rounding is towards -∞ |
+| \-*x* ↔ 0 - *x*                 | not valid if *x* is +0                            |
+| *x* - *x* → 0                   | not valid if *x* is NaN or ±∞                     |
+| *x* - *y* ↔ -(*y* - *x*)        | not valid because (1-1=+0) whereas -(1-1)=-0      |
+| *x* \* 0 → 0                    | not valid if *x* is NaN or ±∞                     |
+| *x* / *c* ↔ *x* \* (1/*c*)      | valid if (1/*c*) yields an e*x*act result         |
+| *x* != *x* → false              | not valid if *x* is a NaN                         |
+| *x* == *x* → true               | not valid if *x* is a NaN                         |
+| *x* !*op* *y* ↔ !(*x* *op* *y*) | not valid if *x* or *y* is a NaN                  |
+
+Disallowed Floating-Point Transformations
+
+Of course, transformations that would alter side effects are also
+invalid.

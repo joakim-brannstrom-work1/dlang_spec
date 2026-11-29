@@ -1,20 +1,40 @@
 # Interfacing to C
 
-D is designed to call C functions directly without wrapper functions, matching the C compiler's data types, layouts, and calling conventions.
+D is designed to fit comfortably with a C compiler for the target
+system. It is able to call C functions directly without requiring
+wrapper functions.
 
-The [ImportC](../spec/importc.html) compiler extension allows importing or compiling `.c` files directly.
+This is done by matching the C compiler's data types, layouts, and
+function call/return sequences.
+
+The [ImportC](../spec/importc.html) compiler extension allows importing
+or compiling
+`.c` files
+directly.
+
+Bindings for popular C libraries can be found in the [standard
+library](https://dlang.org/phobos/index.html) and [package
+repository](https://code.dlang.org/?sort=updated&limit=20&category=library.binding).
+
+The rest of this page describes the manual, low-level side of
+interfacing with C.
 
 ## Calling C Functions
 
-C functions must be declared with the appropriate linkage (usually `extern(C)`):
+C functions can be called directly from D. There is no need for wrapper
+functions, argument swizzling, and the C functions do not need to be put
+into a separate DLL.
 
-```d
+The C function must be declared and given a calling convention, most
+likely the "C" calling convention, for example:
+
+``` d_code
 extern (C) int strcmp(const char* string1, const char* string2);
 ```
 
-Then called normally:
+and then it can be called within D code in the obvious way:
 
-```d
+``` d_code
 import std.string;
 int myDfunction(char[] s)
 {
@@ -22,191 +42,448 @@ int myDfunction(char[] s)
 }
 ```
 
-Key points:
-- C functions cannot be overloaded with another C function with the same name
-- No `__cdecl`, `__stdcall`, `__declspec` etc. in D; use linkage attributes like `extern(C)`
-- No `volatile` modifier in D; drop the keyword from C declarations
-- Strings are not 0-terminated in D, but string literals are
+There are several things going on here:
 
-## Calling D from C
+- D understands how C function names are "mangled" and the correct C
+  function call/return sequence.
+- C functions cannot be overloaded with another C function with the same
+  name.
+- There are no
+  `__cdecl`,
+  `__far`,
+  `__stdcall`,
+  [`__declspec`](http://www.digitalmars.com/ctg/ctgLanguageImplementation.html#declspec),
+  or other such C [extended type
+  modifiers](http://www.digitalmars.com/ctg/ctgLanguageImplementation.html#extended)
+  in D. These are handled by [linkage
+  attributes](attribute.html#linkage), such as
+  `extern (C)`.
+- There is no volatile type modifier in D. To declare a C function that
+  uses volatile, just drop the keyword from the declaration.
+- Strings are not 0 terminated in D. See "Data Type Compatibility" for
+  more information about this. However, string literals in D are 0
+  terminated.
 
-D functions can be called from C if declared with compatible linkage:
+C code can correspondingly call D functions, if the D functions use an
+attribute that is compatible with the C compiler, most likely the extern
+(C):
 
-```d
+``` d_code
+// myfunc() can be called from any C function
 extern (C)
 {
     void myfunc(int a, int b)
     {
-        // ...
+        ...
     }
 }
 ```
 
-## Memory Management
+## Storage Allocation
 
-C manages memory with `malloc()`/`free()`. D uses garbage collection but can explicitly allocate:
+C code explicitly manages memory with calls to
+[malloc()](http://www.digitalmars.com/rtl/stdlib.html#malloc) and
+[free()](http://www.digitalmars.com/rtl/stdlib.html#free). D allocates
+memory using the D garbage collector, so no explicit frees are
+necessary.
 
-```d
-import core.stdc.stdlib;
-auto p = malloc(size);
-// ...
-free(p);
+D can still explicitly allocate memory using core.stdc.stdlib.malloc()
+and core.stdc.stdlib.free(), these are useful for connecting to C
+functions that expect malloc'd buffers, etc.
+
+If pointers to D garbage collector allocated memory are passed to C
+functions, it's critical to ensure that the memory will not be collected
+by the garbage collector before the C function is done with it. This is
+accomplished by:
+
+- Making a copy of the data using core.stdc.stdlib.malloc() and passing
+  the copy instead.
+- Leaving a pointer to it on the stack (as a parameter or automatic
+  variable), as the garbage collector will scan the stack.
+- Leaving a pointer to it in the static data segment, as the garbage
+  collector will scan the static data segment.
+- Registering the pointer with the garbage collector with the
+
+  [std.gc.addRoot()](../phobos/core_memory.html#addRoot) or
+
+  [std.gc.addRange()](../phobos/core_memory.html#addRange) calls.
+
+An interior pointer to the allocated memory block is sufficient to let
+the GC know the object is in use; i.e. it is not necessary to maintain a
+pointer to the beginning of the allocated memory.
+
+The garbage collector does not scan the stacks of threads not created by
+the D Thread interface. Nor does it scan the data segments of other
+DLLs, etc.
+
+## Data Type Compatibility
+
+D And C Type Equivalence
+
+D
+
+C
+
+32 bit
+
+64 bit
+
+`void`
+
+`void`
+
+`byte`
+
+`signed char`
+
+`ubyte`
+
+`unsigned char`
+
+`char`
+
+`char` (chars
+are unsigned in D)
+
+`wchar`
+
+`wchar_t`
+(when
+`sizeof(wchar_t)`
+is 2)
+
+`dchar`
+
+`wchar_t`
+(when
+`sizeof(wchar_t)`
+is 4)
+
+`short`
+
+`short`
+
+`ushort`
+
+`unsigned short`
+
+`int`
+
+`int`
+
+`uint`
+
+`unsigned`
+
+`core.stdc.config.c_long`
+
+`long`
+
+`long`
+
+`core.stdc.config.c_ulong`
+
+`unsigned long`
+
+`unsigned long`
+
+`core.stdc.stdint.intptr_t`
+
+`intptr_t`
+
+`intptr_t`
+
+`core.stdc.stdint.uintptr_t`
+
+`uintptr_t`
+
+`uintptr_t`
+
+`long`
+
+`long long`
+
+`long` (or
+`long long`)
+
+`ulong`
+
+`unsigned long long`
+
+`unsigned long` (or
+`unsigned long long`)
+
+`float`
+
+`float`
+
+`double`
+
+`double`
+
+`real`
+
+`long double`
+
+`cdouble`
+
+`double _Complex`
+
+`creal`
+
+`long double _Complex`
+
+`struct`
+
+`struct`
+
+`union`
+
+`union`
+
+`enum`
+
+`enum`
+
+`class`
+
+`` no
+equivalent
+
+`type *`
+
+`type *`
+
+`type[dim]`
+
+`type[dim]`
+
+`type[dim]*, type()*[dim]`
+
+`type[dim]*, type()*[dim]`
+
+`type[]`
+
+`` no
+equivalent
+
+`type1[type2]`
+
+`` no
+equivalent
+
+`type function(params)`
+
+`type(*)(params)`
+
+`type delegate(params)`
+
+`` no
+equivalent
+
+`size_t`
+
+`size_t`
+
+`ptrdiff_t`
+
+`ptrdiff_t`
+
+These equivalents hold for most C compilers. The C standard does not pin
+down the sizes of the types, so some care is needed.
+
+## Passing D Array Arguments to C Functions
+
+In C, arrays are passed to functions as pointers even if the function
+prototype says its an array. In D, static arrays are passed by value,
+not by reference. Thus, the function prototype must be adjusted to match
+what C expects.
+
+| **D type**                   | **C type**           |
+|------------------------------|----------------------|
+| *T***\***                    | *T***\[\]**          |
+| **ref** *T***\[***dim***\]** | *T***\[***dim***\]** |
+
+D And C Function Prototype Equivalence
+
+For example:
+
+``` ccode
+void foo(int a[3]) { ... } // C code
 ```
 
-When passing GC-allocated memory to C, ensure it won't be collected:
-- Make a copy with `malloc()`
-- Keep a pointer on the stack (GC scans stacks)
-- Keep a pointer in static data (GC scans static data)
-- Register with `std.gc.addRoot()` or `std.gc.addRange()`
-
-An interior pointer to the block is sufficient for GC tracking. The GC does not scan stacks of threads not created by the D Thread interface.
-
-## D and C Type Equivalence
-
-| D Type | C Type |
-|--------|--------|
-| `void` | `void` |
-| `byte` | `signed char` |
-| `ubyte` | `unsigned char` |
-| `char` | `char` (unsigned in D) |
-| `wchar` | `wchar_t` (when sizeof is 2) |
-| `dchar` | `wchar_t` (when sizeof is 4) |
-| `short` | `short` |
-| `ushort` | `unsigned short` |
-| `int` | `int` |
-| `uint` | `unsigned` |
-| `core.stdc.config.c_long` | `long` |
-| `long` | `long long` (32-bit) / `long` (64-bit) |
-| `core.stdc.config.c_ulong` | `unsigned long` |
-| `ulong` | `unsigned long long` (32-bit) / `unsigned long` (64-bit) |
-| `core.stdc.stdint.intptr_t` | `intptr_t` |
-| `core.stdc.stdint.uintptr_t` | `uintptr_t` |
-| `float` | `float` |
-| `double` | `double` |
-| `real` | `long double` |
-| `cdouble` | `double _Complex` |
-| `creal` | `long double _Complex` |
-| `struct` | `struct` |
-| `union` | `union` |
-| `enum` | `enum` |
-| `type*` | `type*` |
-| `size_t` | `size_t` |
-| `ptrdiff_t` | `ptrdiff_t` |
-
-No D equivalents for: `class`, `type[]` (dynamic arrays), `type[type]` (associative arrays), `type delegate(params)`.
-
-## Array Passing
-
-In C, arrays are passed as pointers. In D, static arrays are passed by value. Adjust prototypes:
-
-| D type | C type |
-|--------|--------|
-| `T*` | `T[]` |
-| `ref T[dim]` | `T[dim]` |
-
-```c
-void foo(int a[3]) { ... }  // C code
+``` d_code
+extern (C)
+{
+    void foo(ref int[3] a); // D prototype
+}
 ```
 
-```d
-extern (C) void foo(ref int[3] a);  // D prototype
-```
+## Calling `printf()`
 
-## printf()
+`printf` can
+be directly called from D code:
 
-```d
+``` d_code
 import core.stdc.stdio;
-printf("hello world\n");
+
+int main()
+{
+    printf("hello world\n");
+    return 0;
+}
 ```
 
-D compiler checks format specifiers against arguments (per C99 spec 7.19.6.1). Diagnosed incompatibilities:
-- Incompatible sizes
-- Dereferencing non-pointer arguments
-- Insufficient arguments
-- Struct, array, and slice arguments
-- Non-pointer arguments to `%s`
-- Non-standard formats
+Printing values works as it does in C:
 
-### Printing D Strings
+``` d_code
+int apples;
+printf("there are %d apples\n", apples);
+```
 
-```d
+Correctly matching the format specifier to the D type is necessary. The
+D compiler recognizes the printf formats and diagnoses mismatches with
+the supplied arguments. The specification for the formats used by D is
+the C99 specification 7.19.6.1.
+
+A generous interpretation of what is a match between the argument and
+format specifier is taken, for example, an unsigned type can be printed
+with a signed format specifier. Diagnosed incompatibilites are:
+
+- incompatible sizes which may cause argument misalignment
+- dereferencing arguments that are not pointers
+- insufficient number of arguments
+- struct, array and slice arguments are not allowed
+- non-pointer arguments to
+  `s`
+  specifier
+- non-Standard formats
+- undefined behavior per C99
+
+### Strings
+
+A string cannot be printed directly. But
+`%.*s` can be
+used:
+
+``` d_code
 string s = "betty";
 printf("hello %.*s\n", cast(int) s.length, s.ptr);
 ```
 
-### size_t and ptrdiff_t
+The cast to
+`int` is
+required.
 
-Use `%zu` and `%td` format specifiers respectively:
+### `size_t` and `ptrdiff_t`
 
-```d
+These use the
+`zu` and
+`td` format
+specifiers respectively:
+
+``` d_code
 import core.stdc.stdio : printf;
 int* p = new int, q = new int;
 printf("size of an int is %zu, pointer difference is %td\n", int.sizeof, p - q);
 ```
 
-### Non-Standard Formats
+### Non-Standard Format Specifiers
 
-Non-standard format specifiers in string literals are rejected. Workaround:
+Non-Standard format specifiers will be rejected by the compiler. Since
+the checking is only done for formats as string literals, non-Standard
+ones can be used:
 
-```d
+``` d_code
 const char* format = "value: %K\n";
 printf(format, value);
 ```
 
-For modern formatted output, use `std.stdio.writef()`.
+### Modern Formatted Writing
+
+An improved D function for formatted output is
+`std.stdio.writef()`.
 
 ## Structs and Unions
 
-D supports explicit alignment attributes to match C packing. D does not support bit fields; use `std.bitmanip.bitfields` or shift/mask operations.
+D structs and unions are analogous to C's.
 
-Anonymous structs in C require named structs in D:
+C code often adjusts the alignment and packing of struct members with a
+command line switch or with various implementation specific \#pragmas. D
+supports explicit alignment attributes that correspond to the C
+compiler's rules. Check what alignment the C code is using, and
+explicitly set it for the D struct declaration.
 
-```c
+D does not support bit fields. If needed, they can be emulated with
+shift and mask operations, or use the
+[std.bitmanip.bitfields](../phobos/std_bitmanip.html#bitfields) library
+type. [htod](../htod.html) will convert bit fields to inline functions
+that do the right shift and masks.
+
+D does not support declaring variables of anonymous struct types. In
+such a case, define a named struct in D and make it private:
+
+``` ccode
 union Info  // C code
 {
-    struct { char *name; } file;
+    struct
+    {
+        char *name;
+    } file;
 };
 ```
 
-```d
+``` d_code
 union Info  // D code
 {
-    private struct File { char* name; }
+    private struct File
+    {
+        char* name;
+    }
     File file;
 }
 ```
 
 ## Callbacks
 
-D can call C callbacks and provide callbacks to C code:
+D can easily call C callbacks (function pointers), and C can call
+callbacks provided by D code if the callback is an
+`extern(C)`
+function, or some other linkage that both sides have agreed to (e.g.
+`extern(Windows)`).
 
-```c
-void someFunc(void *arg) { printf("Called someFunc!\n"); }
+Here's an example of C code providing a callback to D code:
+
+``` ccode
+void someFunc(void *arg) { printf("Called someFunc!\n"); }  // C code
 typedef void (*Callback)(void *);
-extern "C" Callback getCallback(void) { return someFunc; }
-```
-
-```d
-extern(C) alias Callback = void function(void*);
-extern(C) Callback getCallback();
-void main()
+extern "C" Callback getCallback(void)
 {
-    auto cb = getCallback();
-    cb(null);
+    return someFunc;
 }
 ```
 
-D providing callback to C:
+``` d_code
+extern(C) alias Callback = int function(int, int);  // D code
+extern(C) Callback getCallback();
+void main()
+{
+    Callback cb = getCallback();
+    cb();  // invokes the callback
+}
+```
 
-```c
-extern "C" void printer(int (*callback)(int, int))
+And an example of D code providing a callback to C code:
+
+``` ccode
+extern "C" void printer(int (*callback)(int, int))  // C code
 {
     printf("calling callback with 2 and 4 returns: %d\n", callback(2, 4));
 }
 ```
 
-```d
-extern(C) alias Callback = int function(int, int);
+``` d_code
+extern(C) alias Callback = int function(int, int);  // D code
 extern(C) void printer(Callback callback);
 extern(C) int sum(int x, int y) { return x + y; }
 void main()
@@ -215,16 +492,34 @@ void main()
 }
 ```
 
-## C Globals
+For more info about callbacks read the
+[closures](function.html#closures) section.
 
-C globals can be accessed directly from D with C naming conventions.
+## Using Existing C Libraries
 
-## Best Practices
+Since D can call C code directly, it can also call any C library
+functions, giving D access to the smorgasbord of existing C libraries.
+To do so, however, one needs to write a D interface (.di) file, which is
+a translation of the C .h header file for the C library into D.
 
-1. Use `extern(C)` for all C interop declarations
-2. Use `core.stdc` modules for standard library bindings
-3. Check for existing bindings in Deimos Project or Phobos
-4. Use `toStringz()` to convert D strings to C-compatible null-terminated strings
-5. Use `malloc()`/`free()` for memory passed across C/D boundaries
-6. Match struct alignment explicitly when interfacing with C structs
-7. Prefer `std.stdio.writef()` over `printf()` for D-native formatted output
+For popular C libraries, the first place to look for the corresponding D
+interface file is the [Deimos
+Project](https://github.com/D-Programming-Deimos/). If it isn't there
+already, please write and contribute one to the Deimos Project.
+
+## Accessing C Globals
+
+C globals can be accessed directly from D. C globals have the C naming
+convention, and so must be in an
+`extern (C)`
+block. Use the
+`extern`
+storage class to indicate that the global is allocated in the C code,
+not the D code. C globals default to being in global, not thread local,
+storage. To reference global storage from D, use the
+`__gshared`
+storage class.
+
+``` d_code
+extern (C) extern __gshared int x;
+```
