@@ -1,80 +1,111 @@
 # Vector Extensions
 
-CPUs often support specialized vector types and vector operations (a.k.a. *media instructions*). Vector types are a fixed array of floating or integer types, and vector operations operate simultaneously on them.
+CPUs often support specialized vector types and vector operations
+(a.k.a. *media instructions*). Vector types are a fixed array of
+floating or integer types, and vector operations operate simultaneously
+on them.
 
-Specialized *Vector* types provide access to them.
+Specialized [*Vector*](../spec/type.html#Vector) types provide access to
+them.
 
-The *VectorBaseType* must be a Static Array. The *VectorElementType* is the unqualified element type of the static array. The dimension of the static array is the number of elements in the vector.
+The [*VectorBaseType*](../spec/type.html#VectorBaseType) must be a
+[Static Array](../spec/arrays.html#static-arrays). The
+VectorElementType
+is the unqualified element type of the static array. The dimension of
+the static array is the number of elements in the vector.
 
-**Implementation Defined:** Which vector types are supported depends on the target. The implementation is expected to only support the vector types and operations that are implemented in the target's hardware.
+**Implementation Defined:** Which vector types are supported depends on
+the target. The implementation is expected to only support the vector
+types and operations that are implemented in the target's hardware.
 
-**Rationale:** Emulating unsupported vector types and operations can exhibit such poor performance that the user is likely better off selecting a different algorithm than relying on emulation.
+**Rationale:** Emulating unsupported vector types and operations can
+exhibit such poor performance that the user is likely better off
+selecting a different algorithm than relying on emulation.
 
-**Best Practices:** Use the declarations in `core.simd` instead of the language *Vector* grammar.
+**Best Practices:** Use the declarations in
+[`core.simd`](../phobos/core_simd.html)
+instead of the language [*Vector*](../spec/type.html#Vector) grammar.
 
-## core.simd
+## `core.simd`
 
-Vector types and operations are introduced by importing `core.simd`:
+Vector types and operations are introduced by importing
+[`core.simd`](../phobos/core_simd.html):
 
-```d
+``` d_code
 import core.simd;
 ```
 
-**Implementation Defined:** These types and operations will be the ones defined for the architecture the compiler is targeting. If a particular CPU family has varying support for vector types, an additional runtime check may be necessary. The compiler does not emit runtime checks; those must be done by the programmer.
+**Implementation Defined:** These types and operations will be the ones
+defined for the architecture the compiler is targeting. If a particular
+CPU family has varying support for vector types, an additional runtime
+check may be necessary. The compiler does not emit runtime checks; those
+must be done by the programmer.
 
-**Implementation Defined:** Depending on the target architecture, compiler flags may be required to activate support for SIMD types.
+**Implementation Defined:** Depending on the target architecture,
+compiler flags may be required to activate support for SIMD types.
 
 The types defined will all follow the naming convention:
 
-```bnf
+``` bnf
 typeNN
 ```
 
-where *type* is the vector element type and *NN* is the number of those elements in the vector type. The type names will not be keywords.
+where *type* is the vector element type and *NN* is the number of those
+elements in the vector type. The type names will not be keywords.
 
-## Vector Type Properties
+### Properties
 
 Vector types have the property:
 
-| Property | Description |
-|----------|-------------|
-| `.array` | Returns static array representation |
+| **Property** | **Description**                     |
+|--------------|-------------------------------------|
+| .array       | Returns static array representation |
 
-Vectors support the following properties based on the vector element type. The value produced is that of a vector of the same type with each element set to the value corresponding to the property value for the element type.
+Vector Type Properties
 
-### Integral Vector Type Properties
+Vectors support the following properties based on the vector element
+type. The value produced is that of a vector of the same type with each
+element set to the value corresponding to the property value for the
+element type.
 
-| Property | Description |
-|----------|-------------|
-| `.min` | minimum value |
-| `.max` | maximum value |
+| **Property** | **Description** |
+|--------------|-----------------|
+| .min         | minimum value   |
+| .max         | maximum value   |
 
-### Floating Point Vector Type Properties
+Integral Vector Type Properties
 
-| Property | Description |
-|----------|-------------|
-| `.epsilon` | smallest increment to the value 1 |
-| `.infinity` | infinity value |
-| `.max` | largest representable value that is not infinity |
-| `.min_normal` | smallest representable value that is not 0 |
-| `.nan` | NaN value |
+| **Property** | **Description**                                  |
+|--------------|--------------------------------------------------|
+| .epsilon     | smallest increment to the value 1                |
+| .infinity    | infinity value                                   |
+| .max         | largest representable value that is not infinity |
+| .min_normal  | smallest representable value that is not 0       |
+| .nan         | NaN value                                        |
 
-## Conversions
+Floating Point Vector Type Properties
 
-Vector types of the same size (number_of_elements * size_of_element) can be implicitly converted among each other, this is done as a reinterpret cast (a type paint). Vector types can be cast to their *VectorBaseType*.
+### Conversions
 
-Integers and floating point values can be implicitly converted to their vector equivalents:
+Vector types of the same size (number_of_elements \* size_of_element)
+can be implicitly converted among each other, this is done as a
+reinterpret cast (a type paint). Vector types can be cast to their
+[*VectorBaseType*](../spec/type.html#VectorBaseType).
 
-```d
+Integers and floating point values can be implicitly converted to their
+vector equivalents:
+
+``` d_code
 int4 v = 7;
 v = 3 + v;   // add 3 to each element in v
 ```
 
-## Element Access
+### Accessing Individual Vector Elements
 
-They cannot be accessed directly, but can be when converted to an array type:
+They cannot be accessed directly, but can be when converted to an array
+type:
 
-```d
+``` d_code
 int4 v;
 (cast(int*)&v)[3] = 2;   // set 3rd element of the 4 int vector
 (cast(int[4])v)[3] = 2;  // set 3rd element of the 4 int vector
@@ -82,22 +113,27 @@ v.array[3] = 2;          // set 3rd element of the 4 int vector
 v.ptr[3] = 2;            // set 3rd element of the 4 int vector
 ```
 
-## Compile-Time Detection
+### Conditional Compilation
 
-If vector extensions are implemented, the `D_SIMD` version identifier is set.
+If vector extensions are implemented, the [version
+identifier](../spec/version.html#PredefinedVersions)
+`D_SIMD` is
+set.
 
-Whether a type exists or not can be tested at compile time with an *IsExpression*:
+Whether a type exists or not can be tested at compile time with an
+[*IsExpression*](../spec/expression.html#IsExpression):
 
-```d
+``` d_code
 static if (is(typeNN))
     ... yes, it is supported ...
 else
     ... nope, use workaround ...
 ```
 
-Whether a particular operation on a type is supported can be tested at compile time with:
+Whether a particular operation on a type is supported can be tested at
+compile time with:
 
-```d
+``` d_code
 float4 a,b;
 static if (__traits(compiles, a+b))
     ... yes, add is supported for float4 ...
@@ -105,6 +141,127 @@ else
     ... nope, use workaround ...
 ```
 
-For runtime testing to see if certain vector instructions are available, see the functions in `core.cpuid`.
+For runtime testing to see if certain vector instructions are available,
+see the functions in [core.cpuid](../phobos/core_cpuid.html).
 
-A typical workaround for unsupported vector operations would be to use scalar operations.
+A typical workaround for unsupported vector operations would be to use
+array operations instead:
+
+``` d_code
+float4 a,b;
+static if (__traits(compiles, a/b))
+    c = a / b;
+else
+    c[] = a[] / b[];
+```
+
+## X86 And X86_64 Vector Extension Implementation
+
+**Implementation Defined:**
+
+The following describes the specific implementation of the vector types
+for the X86 and X86_64 architectures.
+
+The vector extensions are currently implemented for the OS X 32 bit
+target, and all 64 bit targets.
+
+[`core.simd`](../phobos/core_simd.html)
+defines the following types:
+
+| **Type Name** | **Description**                                                        | **gcc Equivalent**                                                                                             |
+|---------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+| void16        | 16 bytes of untyped data                                               | *no equivalent*                                                                                                |
+| byte16        | 16 `byte`s   | `signed char __attribute__((vector_size(16)))`   |
+| ubyte16       | 16 `ubyte`s  | `unsigned char __attribute__((vector_size(16)))` |
+| short8        | 8 `short`s   | `short __attribute__((vector_size(16)))`         |
+| ushort8       | 8 `ushort`s  | `ushort __attribute__((vector_size(16)))`        |
+| int4          | 4 `int`s     | `int __attribute__((vector_size(16)))`           |
+| uint4         | 4 `uint`s    | `unsigned __attribute__((vector_size(16)))`      |
+| long2         | 2 `long`s    | `long __attribute__((vector_size(16)))`          |
+| ulong2        | 2 `ulong`s   | `unsigned long __attribute__((vector_size(16)))` |
+| float4        | 4 `float`s   | `float __attribute__((vector_size(16)))`         |
+| double2       | 2 `double`s  | `double __attribute__((vector_size(16)))`        |
+| void32        | 32 bytes of untyped data                                               | *no equivalent*                                                                                                |
+| byte32        | 32 `byte`s   | `signed char __attribute__((vector_size(32)))`   |
+| ubyte32       | 32 `ubyte`s  | `unsigned char __attribute__((vector_size(32)))` |
+| short16       | 16 `short`s  | `short __attribute__((vector_size(32)))`         |
+| ushort16      | 16 `ushort`s | `ushort __attribute__((vector_size(32)))`        |
+| int8          | 8 `int`s     | `int __attribute__((vector_size(32)))`           |
+| uint8         | 8 `uint`s    | `unsigned __attribute__((vector_size(32)))`      |
+| long4         | 4 `long`s    | `long __attribute__((vector_size(32)))`          |
+| ulong4        | 4 `ulong`s   | `unsigned long __attribute__((vector_size(32)))` |
+| float8        | 8 `float`s   | `float __attribute__((vector_size(32)))`         |
+| double4       | 4 `double`s  | `double __attribute__((vector_size(32)))`        |
+
+Vector Types
+
+**Note:** for 32 bit gcc and clang, it's
+`long long`
+instead of
+`long`.
+
+| **Operator**                                                         | **void16** | **byte16** | **ubyte16** | **short8** | **ushort8** | **int4** | **uint4** | **long2** | **ulong2** | **float4** | **double2** |
+|----------------------------------------------------------------------|------------|------------|-------------|------------|-------------|----------|-----------|-----------|------------|------------|-------------|
+| =                                                                    | ×          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \+                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \-                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \*                                                                   | –          | –          | –           | ×          | ×           | –        | –         | –         | –          | ×          | ×           |
+| /                                                                    | –          | –          | –           | –          | –           | –        | –         | –         | –          | ×          | ×           |
+| `&`        | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| \|                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| `^`        | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| +=                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| -=                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \*=                                                                  | –          | –          | –           | ×          | ×           | –        | –         | –         | –          | ×          | ×           |
+| /=                                                                   | –          | –          | –           | –          | –           | –        | –         | –         | –          | ×          | ×           |
+| `&`=       | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| \|=                                                                  | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| `^=`       | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| ==                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| !=                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \<                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \<=                                                                  | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \>=                                                                  | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| \>                                                                   | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| *unary*`~` | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | –          | –           |
+| *unary*+                                                             | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+| *unary*-                                                             | –          | ×          | ×           | ×          | ×           | ×        | ×         | ×         | ×          | ×          | ×           |
+
+Supported 128-bit Vector Operators
+
+| **Operator**                                                         | **void32** | **byte32** | **ubyte32** | **short16** | **ushort16** | **int8** | **uint8** | **long4** | **ulong4** | **float8** | **double4** |
+|----------------------------------------------------------------------|------------|------------|-------------|-------------|--------------|----------|-----------|-----------|------------|------------|-------------|
+| =                                                                    | ×          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \+                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \-                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \*                                                                   | –          | –          | –           | –           | –            | –        | –         | –         | –          | ×          | ×           |
+| /                                                                    | –          | –          | –           | –           | –            | –        | –         | –         | –          | ×          | ×           |
+| `&`        | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| \|                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| `^`        | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| +=                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| -=                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \*=                                                                  | –          | –          | –           | –           | –            | –        | –         | –         | –          | ×          | ×           |
+| /=                                                                   | –          | –          | –           | –           | –            | –        | –         | –         | –          | ×          | ×           |
+| `&`=       | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| \|=                                                                  | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| `^=`       | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| ==                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| !=                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \<                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \<=                                                                  | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \>=                                                                  | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| \>                                                                   | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| *unary*`~` | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | –          | –           |
+| *unary*+                                                             | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+| *unary*-                                                             | –          | ×          | ×           | ×           | ×            | ×        | ×         | ×         | ×          | ×          | ×           |
+
+Supported 256-bit Vector Operators
+
+Operators not listed are not supported at all.
+
+### Vector Operation Intrinsics
+
+See
+[`core.simd`](../phobos/core_simd.html)
+for the supported intrinsics.

@@ -1,26 +1,53 @@
-# BetterC
+# Better C
 
-## Overview
+BetterC is a subset of D that doesn't depend on the D runtime library,
+only the C runtime library.
 
-BetterC is a subset of D designed for linking D functions and libraries into C programs. While linking C into D is straightforward, linking D into C normally requires the D runtime library and a D `main()` for proper initialization. BetterC eliminates this requirement.
+Warning: While the D runtime library and
+standard library are not linked in, it is still possible to import
+several packages
+(`core.*` and
+`std.*`) and
+use some templates, types and function declarations without bodies.
+However, these libraries were not written for BetterC, so you will need
+to determine which symbols may be used. Expect cryptic compiler or
+linker errors.
 
-Enable with the `-betterC` compiler flag. When enabled, the predefined version `D_BetterC` is available for conditional compilation.
+## Linking
 
-## Purpose
+It is straightforward to link C functions and libraries into D programs.
+But linking D functions and libraries into C programs is not
+straightforward.
 
-BetterC simplifies embedding D libraries in C projects by:
+D programs generally require:
 
-1. Simplifying build-system integration
-2. Removing the need for Druntime initialization
-3. Eliminating the GC, making manual memory management straightforward
+1.  The D runtime library to be linked in, because many features of the
+    core language require runtime library support.
+2.  The
+    `main()`
+    function to be written in D, to ensure that the required runtime
+    library support is properly initialized.
 
-**Note**: BetterC and ImportC are different. ImportC is a C compiler. BetterC is a subset of D that relies only on the C Standard library.
+To link D functions and libraries into C programs, it's necessary to
+only require the C runtime library to be linked in. This is accomplished
+by defining a subset of D that fits this requirement, called
+**BetterC**.
 
-## Basic Usage
+## Better C
 
-Write a C-compatible `main()` entry point:
+**Implementation Defined:** **BetterC** is typically enabled by setting
+the *-betterC* command line flag for the implementation.
 
-```d
+When **BetterC** is enabled, the predefined
+[version](../spec/version.html)
+`D_BetterC`
+can be used for conditional compilation.
+
+An entire program can be written in **BetterC** by supplying a C
+`main()`
+function:
+
+``` d_code
 extern(C) void main()
 {
     import core.stdc.stdio : printf;
@@ -28,36 +55,72 @@ extern(C) void main()
 }
 ```
 
-Compile with: `dmd -betterC hello.d`
+``` console
+> dmd -betterC hello.d && ./hello
+Hello betterC
+```
 
-## Available Features
+Limiting a program to this subset of runtime features is useful when
+targeting constrained environments where the use of such features is not
+practical or possible.
 
-Nearly the full D language remains available in BetterC:
+**BetterC** makes embedding D libraries in existing larger projects
+easier by:
 
-1. Unrestricted compile-time features (CTFE, templates)
-2. Full metaprogramming facilities
-3. Nested functions, nested structs, delegates, and lambdas
-4. Member functions, constructors, destructors, operator overloading
-5. Full module system
-6. Array slicing and bounds checking (on static arrays and pointers)
-7. RAII (works without exceptions via postblits and scope guards)
-8. `scope(exit)` and other scope guards
-9. Memory safety protections (`@safe`, `@trusted`, `@system`)
-10. Interfacing to C++
+1.  Simplifying the process of integration at the build-system level
+2.  Removing the need to ensure that Druntime is properly initialized on
+    calls to the library, for situations when an initialization step is
+    not performed or would be difficult to insert before the library is
+    used.
+3.  Mixing memory management strategies (GC + manual memory management)
+    can be tricky, hence removing D's GC from the equation may be
+    worthwhile sometimes.
+
+**Note:** BetterC and [ImportC](../spec/importc.html) are very
+different. ImportC is an actual C compiler. BetterC is a subset of D
+that relies only on the existence of the C Standard library.
+
+## Retained Features
+
+Nearly the full language remains available. Highlights include:
+
+1.  Unrestricted use of compile-time features
+2.  Full metaprogramming facilities
+3.  Nested functions, nested structs, delegates and
+    [lambdas](../spec/expression.html#function_literals)
+4.  Member functions, constructors, destructors, operating overloading,
+    etc.
+5.  The full module system
+6.  Array slicing, and array bounds checking
+7.  RAII (yes, it can work without exceptions)
+8.  `scope(exit)`
+9.  Memory safety protections
+10. [Interfacing to C++](../spec/cpp_interface.html)
 11. COM classes and C++ classes
-12. `assert` failures directed to C runtime's `assert`
-13. `switch` with strings and `final switch`
-14. `unittest` blocks
-15. `printf` format validation
+12. `assert`
+    failures are directed to the C runtime library
+13. `switch`
+    with strings
+14. `final switch`
+15. `unittest`
+16. [`printf`
+    format validation](../spec/interfaceToC.html#calling_printf)
 
-## Running Unit Tests
+### Running unittests in `-betterC`
 
-While `unittest` blocks work normally, in `-betterC` mode they can be collected via `__traits(getUnitTests, ...)`:
+While testing can be done without the *-betterC* flag, it is sometimes
+desirable to run the testsuite in
+`-betterC`
+too.
+`unittest`
+blocks can be listed with the
+[`getUnitTests`](../spec/traits.html#getUnitTests)
+trait:
 
-```d
+``` d_code
 unittest
 {
-    assert(0);  // will fail
+   assert(0);
 }
 
 extern(C) void main()
@@ -67,25 +130,31 @@ extern(C) void main()
 }
 ```
 
-In BetterC, `assert` uses the C runtime's `assert` instead of Druntime's.
+``` console
+> dmd -betterC -unittest -run test.d
+dmd_runpezoXK: foo.d:3: Assertion `0' failed.
+```
+
+However, in
+`-betterC`,
+`assert`
+expressions don't use Druntime's assert and are directed to
+`assert` from
+the C runtime library instead.
 
 ## Unavailable Features
 
-The following D features are **not** available in BetterC:
+D features not available with **BetterC**:
 
-1. **Garbage Collection** — no GC allocations
-2. **TypeInfo and ModuleInfo** — no runtime type information
-3. **Classes** — no D class support (use structs instead)
-4. **Built-in threading** — no `core.thread`
-5. **Dynamic arrays** — slices of static arrays and pointers work, but no GC-allocated dynamic arrays
-6. **Associative arrays** — no hash maps (use external implementations)
-7. **Exceptions** — no `try`/`catch`/`throw`
-8. **Synchronization** — no `synchronized` or `core.sync`
-9. **Static module constructors/destructors** — no `static this()` or `static ~this()`
-
-## Use Cases
-
-- Constrained environments (embedded systems, OS kernels)
-- Libraries linked into C projects
-- Applications requiring deterministic memory management
-- Projects where GC overhead is unacceptable
+1.  Garbage Collection
+2.  TypeInfo and [*ModuleInfo*](../spec/abi.html#ModuleInfo)
+3.  Classes
+4.  Built-in threading (e.g.
+    [`core.thread`](../phobos/core_thread.html))
+5.  Dynamic arrays (though slices of static arrays and pointers work)
+6.  Associative arrays
+7.  Exceptions
+8.  `synchronized`
+    and
+    [`core.sync`](../phobos/core_sync.html)
+9.  Static module constructors or destructors

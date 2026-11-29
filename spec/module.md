@@ -1,10 +1,14 @@
 # Modules
 
-```bnf
+``` bnf
 Module:
     ModuleDeclaration
     ModuleDeclaration DeclDefs
     DeclDefs
+
+DeclDefs:
+    DeclDef
+    DeclDef DeclDefs
 
 DeclDef:
     AttributeSpecifier
@@ -29,30 +33,58 @@ EmptyDeclaration:
     ;
 ```
 
-Modules have a one-to-one correspondence with source files. When not explicitly set via a *ModuleDeclaration*, a module's name defaults to the name of the file stripped of its path and extension.
+Modules have a one-to-one correspondence with source files. When not
+explicitly set via a [*ModuleDeclaration*](#ModuleDeclaration), a
+module's name defaults to the name of the file stripped of its path and
+extension.
 
-A module's name automatically acts as a namespace scope for its contents. Modules superficially resemble classes, but differ in that:
-- Only one instance of a module exists, and it is statically allocated
-- Modules do not have virtual tables
-- Modules do not inherit, do not have super modules
-- A source file may contain only one module
-- Symbols in a module can be imported
-- Modules are always compiled at global scope and are unaffected by surrounding attributes or other modifiers
+A module's name automatically acts as a namespace scope for its
+contents. Modules superficially resemble classes, but differ in that:
+
+- Only one instance of a module exists, and it is statically allocated.
+- Modules do not have virtual tables.
+- Modules do not inherit, do not have super modules, etc.
+- A source file may contain only one module.
+- Symbols in a module can be imported.
+- Modules are always compiled at global scope and are unaffected by
+  surrounding attributes or other modifiers.
 
 Modules can be grouped into hierarchies called *packages*.
 
 Modules offer several guarantees:
-- The order in which modules are imported does not affect their semantics
-- The semantics of a module are not affected by the scope in which it is imported
-- If a module C imports modules A and B, any modifications to B will not silently change code in C that is dependent on A
+
+- The order in which modules are imported does not affect their
+  semantics.
+- The semantics of a module are not affected by the scope in which it is
+  imported.
+- If a module
+  `C` imports
+  modules `A`
+  and `B`, any
+  modifications to
+  `B` will not
+  silently change code in
+  `C` that is
+  dependent on
+  `A`.
 
 ## Module Declaration
 
-The *ModuleDeclaration* sets the name of the module and what package it belongs to. If absent, the module name is taken to be the same name (stripped of path and extension) of the source file name.
+The *ModuleDeclaration* sets the name of the module and what package it
+belongs to. If absent, the module name is taken to be the same name
+(stripped of path and extension) of the source file name.
 
-```bnf
+``` bnf
 ModuleDeclaration:
     ModuleAttributesopt module ModuleFullyQualifiedName ;
+
+ModuleAttributes:
+    ModuleAttribute
+    ModuleAttribute ModuleAttributes
+
+ModuleAttribute:
+    DeprecatedAttribute
+    UserDefinedAttribute
 
 ModuleFullyQualifiedName:
     ModuleName
@@ -60,7 +92,9 @@ ModuleFullyQualifiedName:
 
 ModuleName:
     Identifier
+```
 
+``` bnf
 Packages:
     PackageName
     Packages . PackageName
@@ -69,56 +103,94 @@ PackageName:
     Identifier
 ```
 
-The *Identifier*s preceding the rightmost *Identifier* are the *Packages* that the module is in. The packages correspond to directory names in the source file path. Package and module names cannot be *Keyword*s.
+The *Identifier*s preceding the rightmost *Identifier* are the
+*Packages* that the module is in. The packages correspond to directory
+names in the source file path. Package and module names cannot be
+[*Keyword*](../spec/lex.html#Keyword)s.
 
-If present, the *ModuleDeclaration* must be the first and only such declaration in the source file, and may be preceded only by comments and `#line` directives.
+If present, the *ModuleDeclaration* must be the first and only such
+declaration in the source file, and may be preceded only by comments and
+`\#line`
+directives.
 
-```d
+Example:
+
+``` d_code
 module c.stdio; // module stdio in the c package
 ```
 
-By convention, package and module names are all lower case. This is because these names have a one-to-one correspondence with the operating system's directory and file names, and many file systems are not case sensitive.
+By convention, package and module names are all lower case. This is
+because these names have a one-to-one correspondence with the operating
+system's directory and file names, and many file systems are not case
+sensitive. Using all lower case package and module names will avoid or
+minimize problems when moving projects between dissimilar file systems.
 
-If the file name of a module is an invalid module name (e.g. `foo-bar.d`), use a module declaration to set a valid module name:
+If the file name of a module is an invalid module name (e.g.
+`foo-bar.d`),
+use a module declaration to set a valid module name:
 
-```d
+``` d_code
 module foo_bar;
 ```
 
+**Implementation Defined:**
+
+1.  The mapping of package and module identifiers to directory and file
+    names.
+
 **Best Practices:**
-- *PackageName*s and *ModuleName*s should be composed of ASCII characters: lower case letters, digits or `_` to ensure maximum portability
-- File names for packages and modules should be composed only of ASCII lower case letters, digits, and `_`s, and should not be a *Keyword*
 
-## Deprecated Modules
+1.  [*PackageName*](#PackageName)s and [*ModuleName*](#ModuleName)s
+    should be composed of the ASCII characters lower case letters,
+    digits or
+    `_` to
+    ensure maximum portability and compatibility with various file
+    systems.
+2.  The file names for packages and modules should be composed only of
+    the ASCII lower case letters, digits, and
+    `_`s, and
+    should not be a [*Keyword*](../spec/lex.html#Keyword).
 
-A *ModuleDeclaration* can have an optional *DeprecatedAttribute*. The compiler will produce a message when the deprecated module is imported:
+### Deprecated modules
 
-```d
+A *ModuleDeclaration* can have an optional
+[*DeprecatedAttribute*](../spec/attribute.html#DeprecatedAttribute). The
+compiler will produce a message when the deprecated module is imported.
+
+``` d_code
 deprecated module foo;
 ```
 
-```d
+``` d_code
 module bar;
 import foo;  // Deprecated: module foo is deprecated
 ```
 
-A *DeprecatedAttribute* can have an optional *AssignExpression* argument to provide a more informative message:
+A *DeprecatedAttribute* can have an optional
+[*AssignExpression*](../spec/expression.html#AssignExpression) argument
+to provide a more informative message. The *AssignExpression* must
+evaluate to a string at compile time.
 
-```d
+``` d_code
 deprecated("Please use foo2 instead.")
 module foo;
 ```
 
-```d
+``` d_code
 module bar;
 import foo;  // Deprecated: module foo is deprecated - Please use foo2 instead.
 ```
 
-## Import Declarations
+**Implementation Defined:**
 
-Symbols from one module are made available in another module by using the *ImportDeclaration*:
+1.  How the deprecation messages are presented to the user.
 
-```bnf
+## Import Declaration
+
+Symbols from one module are made available in another module by using
+the *ImportDeclaration*:
+
+``` bnf
 ImportDeclaration:
     import ImportList ;
     static import ImportList ;
@@ -147,11 +219,26 @@ ModuleAliasIdentifier:
     Identifier
 ```
 
-*ModuleFullyQualifiedName*s in the *ImportDeclaration* must be fully qualified with whatever packages they are in. They are not considered to be relative to the module that imports them.
+There are several forms of the *ImportDeclaration*, from generalized to
+fine-grained importing.
 
-### Simple Import
+The order in which *ImportDeclaration*s occur has no significance.
 
-```d
+*ModuleFullyQualifiedName*s in the *ImportDeclaration* must be fully
+qualified with whatever packages they are in. They are not considered to
+be relative to the module that imports them.
+
+**Implementation Defined:**
+
+1.  How the compiler resolves the package and module identifiers in an
+    import declaration to its corresponding source files.
+
+### Symbol Name Lookup
+
+The simplest form of importing is to just list the modules being
+imported:
+
+``` d_code
 module myapp.main;
 
 import std.stdio; // import module stdio from package std
@@ -167,28 +254,44 @@ class Foo : BaseClass
 }
 ```
 
-### Symbol Lookup
+When a symbol name is used unqualified, a two-phase lookup is used.
+First, the module scope is searched, starting from the innermost scope.
+For example, in the previous example, while looking for
+`writeln`, the
+order will be:
 
-When a symbol name is used unqualified, a two-phase lookup is used:
+- Declarations inside
+  `bar`.
+- Declarations inside
+  `Foo`.
+- Declarations inside
+  `BaseClass`.
+- Declarations at module scope.
 
-1. **First phase**: The module scope is searched, starting from the innermost scope
-2. **Second phase**: If not found, imports are searched (inherited scopes are ignored)
+If the first lookup isn't successful, a second one is performed on
+imports. In the second lookup phase inherited scopes are ignored. This
+includes the scope of base classes and interfaces (in this example,
+`BaseClass`'s
+imports would be ignored), as well as imports in mixed-in
+`template`.
 
-Symbol lookup stops as soon as a matching symbol is found. If two symbols with the same name are found at the same lookup phase, this ambiguity results in a compilation error.
+Symbol lookup stops as soon as a matching symbol is found. If two
+symbols with the same name are found at the same lookup phase, this
+ambiguity will result in a compilation error.
 
-```d
+``` d_code
 module A;
 void foo();
 void bar();
 ```
 
-```d
+``` d_code
 module B;
 void foo();
 void bar();
 ```
 
-```d
+``` d_code
 module C;
 import A;
 void foo();
@@ -199,7 +302,7 @@ void test()
 }
 ```
 
-```d
+``` d_code
 module D;
 import A;
 import B;
@@ -211,7 +314,7 @@ void test()
 }
 ```
 
-```d
+``` d_code
 module E;
 import A;
 import B;
@@ -226,21 +329,35 @@ void test()
 
 ### Public Imports
 
-By default, imports are *private*. This means that if module A imports module B, and module B imports module C, then names inside C are visible only inside B and not inside A.
+By default, imports are *private*. This means that if module A imports
+module B, and module B imports module C, then names inside C are visible
+only inside B and not inside A.
 
-An import can be explicitly declared *public*, which will cause names from the imported module to be visible to further imports:
+An import can be explicitly declared *public*, which will cause names
+from the imported module to be visible to further imports. So in the
+above example where module A imports module B, if module B *publicly*
+imports module C, names from C will be visible in A as well.
 
-```d
+All symbols from a publicly imported module are also aliased in the
+importing module. Thus in the above example if C contains the name foo,
+it will be accessible in A as
+`foo`,
+`B.foo` and
+`C.foo`.
+
+For another example:
+
+``` d_code
 module W;
 void foo() { }
 ```
 
-```d
+``` d_code
 module X;
 void bar() { }
 ```
 
-```d
+``` d_code
 module Y;
 import W;
 public import X;
@@ -249,7 +366,7 @@ foo();  // calls W.foo()
 bar();  // calls X.bar()
 ```
 
-```d
+``` d_code
 module Z;
 import Y;
 ...
@@ -261,9 +378,10 @@ Y.bar(); // ok, Y.bar() is an alias to X.bar()
 
 ### Static Imports
 
-A static import requires the use of a fully qualified name to reference the module's names:
+A static import requires the use of a fully qualified name to reference
+the module's names:
 
-```d
+``` d_code
 static import std.stdio;
 
 void main()
@@ -275,9 +393,10 @@ void main()
 
 ### Renamed Imports
 
-A local name for an import can be given, through which all references to the module's symbols must be qualified:
+A local name for an import can be given, through which all references to
+the module's symbols must be qualified with:
 
-```d
+``` d_code
 import io = std.stdio;
 
 void main()
@@ -288,13 +407,15 @@ void main()
 }
 ```
 
-**Best Practices:** Renamed imports are handy when dealing with very long import names.
+**Best Practices:** Renamed imports are handy when dealing with very
+long import names.
 
 ### Selective Imports
 
-Specific symbols can be exclusively imported from a module and bound into the current namespace:
+Specific symbols can be exclusively imported from a module and bound
+into the current namespace:
 
-```d
+``` d_code
 import std.stdio : writeln, foo = write;
 
 void main()
@@ -307,11 +428,14 @@ void main()
 }
 ```
 
-`static` cannot be used with selective imports.
+`static`
+cannot be used with selective imports.
 
-### Combined Renaming and Selective Imports
+### Renamed and Selective Imports
 
-```d
+When renaming and selective importing are combined:
+
+``` d_code
 import io = std.stdio : foo = writeln;
 
 void main()
@@ -319,17 +443,21 @@ void main()
     writeln("bar");           // error, writeln is undefined
     std.stdio.foo("bar");     // error, foo is bound into current namespace
     std.stdio.writeln("bar"); // error, std is undefined
-    foo("bar");               // ok, foo is bound into current namespace
-    io.writeln("bar");        // ok, io=std.stdio bound the name io
-    io.foo("bar");            // error, foo is bound into current namespace
+    foo("bar");               // ok, foo is bound into current namespace,
+                              // FQN not required
+    io.writeln("bar");        // ok, io=std.stdio bound the name io in
+                              // the current namespace to refer to the entire
+                              //   module
+    io.foo("bar");            // error, foo is bound into current namespace,
+                              // foo is not a member of io
 }
 ```
 
-### Import Scope
+### Scoped Imports
 
-Import declarations may be used at any scope:
+Import declarations may be used at any scope. For example:
 
-```d
+``` d_code
 void main()
 {
     import std.stdio;
@@ -337,9 +465,14 @@ void main()
 }
 ```
 
-In function scopes, imported symbols only become visible after the import declaration lexically appears in the function body. Imported symbols at function scope cannot be forward referenced:
+The imports are looked up to satisfy any unresolved symbols at that
+scope. Imported symbols may hide symbols from outer scopes.
 
-```d
+In function scopes, imported symbols only become visible after the
+import declaration lexically appears in the function body. In other
+words, imported symbols at function scope cannot be forward referenced.
+
+``` d_code
 void main()
 {
     void writeln(string) {}
@@ -356,11 +489,13 @@ void main()
 }
 ```
 
-### Module Scope Lookup
+## Module Scope Operator
 
-A leading dot (`.`) causes the identifier to be looked up in the module scope:
+A leading dot
+(`.`) causes
+the identifier to be looked up in the module scope.
 
-```d
+``` d_code
 const int x = 1;
 
 void main()
@@ -369,4 +504,229 @@ void main()
     assert(x == 5); // main.x, not global x
     assert(.x == 1); // global x
 }
+```
+
+## Static Construction and Destruction
+
+Static constructors are executed to initialize a module's state. Static
+destructors terminate a module's state.
+
+A module may have multiple static constructors and static destructors.
+The static constructors are run in lexical order, the static destructors
+are run in reverse lexical order.
+
+Non-shared static constructors and destructors are run whenever threads
+are created or destroyed, including the main thread.
+
+Shared static constructors are run once before
+`main()` is
+called. Shared static destructors are run after the
+`main()`
+function returns.
+
+``` d_code
+import resource;
+
+Resource x;
+shared Resource y;
+__gshared Resource z;
+
+static this()  // non-shared static constructor
+{
+    x = acquireResource();
+}
+
+shared static this()  // shared static constructor
+{
+    y = acquireSharedResource();
+    z = acquireSharedResource();
+}
+
+static ~this()  // non-shared static destructor
+{
+    releaseResource(x);
+}
+
+shared static ~this()   // shared static destructor
+{
+    releaseSharedResource(y);
+    releaseSharedResource(z);
+}
+```
+
+**Best Practices:**
+
+1.  Shared static constructors and destructors are used to initialize
+    and terminate shared global data.
+2.  Non-shared static constructors and destructors are used to
+    initialize and terminate thread local data.
+
+### Order of Static Construction
+
+Shared static constructors on all modules are run before any non-shared
+static constructors.
+
+The order of static initialization is implicitly determined by the
+*import* declarations in each module. Each module is assumed to depend
+on any imported modules being statically constructed first. There is no
+other order imposed on the execution of module static constructors.
+
+Cycles (circular dependencies) in the import declarations are allowed so
+long as neither, or one, but not both, of the modules, contains static
+constructors or static destructors. Violation of this rule will result
+in a runtime exception.
+
+**Implementation Defined:**
+
+1.  An implementation may provide a means of overriding the cycle
+    detection abort. A typical method uses the D Runtime switch
+    `--DRT-oncycle=...`
+    where the following behaviors are supported:
+    1.  `abort`
+        The default behavior. The normal behavior as described in the
+        previous section.
+    2.  `print`
+        Print all cycles detected, but do not abort execution. When
+        cycles are present, the order of static construction is
+        implementation defined, and not guaranteed to be valid.
+    3.  `ignore`
+        Do not abort execution or print any cycles. When cycles are
+        present, the order of static construction is implementation
+        defined, and not guaranteed to be valid.
+
+**Best Practices:**
+
+1.  Avoid cyclical imports where practical. They can be an indication of
+    poor decomposition of a program's structure into independent
+    modules. Two modules that import each other can often be reorganized
+    into three modules without cycles, where the third contains the
+    declarations needed by the other two.
+
+### Order of Static Construction within a Module
+
+Within a module, static construction occurs in the lexical order in
+which they appear.
+
+### Order of Static Destruction
+
+This is defined to be in exactly the reverse order of static
+construction. Static destructors for individual modules will only be run
+if the corresponding static constructor successfully completed.
+
+Shared static destructors are executed after static destructors.
+
+## Order of Unit tests
+
+Unit tests are run in the lexical order in which they appear within a
+module.
+
+## Mixin Declaration
+
+``` bnf
+MixinDeclaration:
+    mixin ( ArgumentList ) ;
+```
+
+Each [*AssignExpression*](../spec/expression.html#AssignExpression) in
+the *ArgumentList* is evaluated at compile time, and the result must be
+representable as a string. The resulting strings are concatenated to
+form a string. The text contents of the string must be compilable as
+valid [*DeclDefs*](#DeclDefs), and is compiled as such.
+
+The content of a mixin cannot be forward referenced by other *DeclDefs*
+of the same scope because it is not yet pulled into the AST.
+
+``` d_code
+class B : A {}      // Error: undefined identifier `A`
+mixin ("class A {}");
+```
+
+Forward references may only work in function bodies because they are
+processed after the declarations:
+
+``` d_code
+void v()
+{
+    class B : A {}
+}
+mixin ("class A {}");
+```
+
+## Package Module
+
+A package module can be used to publicly import other modules, while
+providing a simpler import syntax. This enables the conversion of a
+module into a package of modules, without breaking existing code which
+uses that module. Example of a set of library modules:
+
+**libweb/client.d:**
+
+``` d_code
+module libweb.client;
+
+void runClient() { }
+```
+
+**libweb/server.d:**
+
+``` d_code
+module libweb.server;
+
+void runServer() { }
+```
+
+**libweb/package.d:**
+
+``` d_code
+module libweb;
+
+public import libweb.client;
+public import libweb.server;
+```
+
+The package module's file name must be
+`package.d`.
+The module name is declared to be the fully qualified name of the
+package. Package modules can be imported just like any other modules:
+
+**test.d:**
+
+``` d_code
+module test;
+
+// import the package module
+import libweb;
+
+void main()
+{
+    runClient();
+    runServer();
+}
+```
+
+A package module can be nested inside of a sub-package:
+
+**libweb/utils/package.d:**
+
+``` d_code
+// must be declared as the fully qualified name of the package, not just 'utils'
+module libweb.utils;
+
+// publicly import modules from within the 'libweb.utils' package.
+public import libweb.utils.conv;
+public import libweb.utils.text;
+```
+
+The package module can then be imported with the standard module import
+declaration:
+
+**test.d:**
+
+``` d_code
+module test;
+
+// import the package module
+import libweb.utils;
+
+void main() { }
 ```

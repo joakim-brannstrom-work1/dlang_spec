@@ -1,421 +1,1361 @@
-# D Attributes Reference
+# Attributes
 
-## Overview
+## Grammar
 
-Attributes modify declarations in D. They can be applied in three forms:
+``` bnf
+AttributeSpecifier:
+    Attribute :
+    Attribute DeclarationBlock
 
-```d
-attribute declaration;     // affects the declaration
+Attribute:
+    AlignAttribute
+    AtAttribute
+    DeprecatedAttribute
+    FunctionAttributeKwd
+    LinkageAttribute
+    Pragma
+    VisibilityAttribute
+    abstract
+    auto
+    const
+    final
+    __gshared
+    extern
+    immutable
+    inout
+    override
+    ref
+    return
+    __rvalue
+    scope
+    shared
+    static
+    synchronized
 
-attribute:                 // affects all declarations until end of scope
-   declaration;
-   declaration;
+FunctionAttributeKwd:
+    nothrow
+    pure
 
-attribute {                // affects all declarations in the block
-   declaration;
-   declaration;
+AtAttribute:
+    @ disable
+    @ __future
+    @ nogc
+    @ live
+    Property
+    @ safe
+    @ system
+    @ trusted
+    UserDefinedAttribute
+
+Property:
+    @ property
+
+DeclarationBlock:
+    DeclDef
+    { DeclDefsopt }
+```
+
+Attributes are a way to modify one or more declarations. The general
+forms are:
+
+``` d_code
+attribute declaration; // affects the declaration
+
+attribute:     // affects all declarations until the end of
+               // the current scope
+  declaration;
+  declaration;
+  ...
+
+attribute      // affects all declarations in the block
+{
+  declaration;
+  declaration;
+  ...
 }
 ```
 
-Function attributes (`@nogc`, `nothrow`, `pure`) do not propagate inside aggregate declarations.
+Function attributes
+`@nogc`,
+`nothrow` and
+`pure` do not
+propagate inside aggregate declarations.
 
-See also: `core.attribute` for other compiler-recognized attributes.
+``` d_code
+const pure @safe
+{
+    int i; // function attributes ignored for non-functions
+    void f(); // const attribute ignored for free function
 
-## Linkage Attributes
-
-Linkage attributes specify the calling convention and name mangling:
-
-| Linkage | Description |
-|---------|-------------|
-| `extern(C)` | C calling convention and mangling |
-| `extern(D)` | D calling convention and mangling (default) |
-| `extern(Windows)` | Windows stdcall convention (Win32 only; same as C on 64-bit) |
-| `extern(System)` | Same as `Windows` on Windows, `C` on other platforms |
-| `extern(C++)` | C++ calling convention and mangling |
-| `extern(Objective-C)` | Objective-C calling convention |
-
-```d
-extern(C):
-    int foo();   // call foo() with C conventions
-
-extern(D):
-    void bar();  // D conventions
-
-extern(Windows):
-    void* VirtualAlloc(void* lpAddress, uint dwSize, uint flAllocationType, uint flProtect);
+    struct S
+    {
+        int i;
+        void f(); // pure ignored inside struct
+    }
+}
+static assert(is(typeof(i) == const int));
+static assert(is(typeof(&f) == void function() pure @safe));
+static assert(is(typeof(S.i) == const int));
+static assert(is(typeof(&S().f) == void delegate() const @safe));
 ```
 
-Notes:
-- `extern(C)` can be applied to any declaration type (struct, class, etc.) and is ignored where it doesn't apply
-- For `static` member methods and `static` nested functions, `extern(C)` changes the calling convention but not the mangling
-- A lone `extern` keyword (without linkage type) is a storage class meaning the symbol is defined elsewhere
+See also:
+[`core.attribute`](../phobos/core_attribute.html)
+for other compiler-recognized attributes.
+
+## Linkage Attribute
+
+``` bnf
+LinkageAttribute:
+    extern ( LinkageType )
+    extern ( C ++ , )
+    extern ( C ++ , QualifiedIdentifier )
+    extern ( C ++ , NamespaceList )
+    extern ( C ++ , class )
+    extern ( C ++ , struct )
+
+LinkageType:
+    C
+    C ++
+    D
+    Windows
+    System
+    Objective - C
+
+NamespaceList:
+    ConditionalExpression
+    ConditionalExpression ,
+    ConditionalExpression , NamespaceList
+```
+
+D provides an easy way to call C functions and operating system API
+functions, as compatibility with both is essential. The *LinkageType* is
+case sensitive, and is meant to be extensible by the implementation
+(*they are not keywords*).
+`C` and
+`D` must be
+supplied, the others are what makes sense for the implementation.
+`C++` offers
+limited compatibility with C++, see the [Interfacing to
+C++](cpp_interface.html) documentation for more information.
+`Objective-C`
+offers compatibility with Objective-C, see the [Interfacing to
+Objective-C](objc_interface.html) documentation for more information.
+`System` is
+the same as
+`Windows` on
+Windows platforms, and
+`C` on other
+platforms.
+
+**Implementation Note:** for Win32 platforms,
+`Windows`
+should exist.
+
+C function calling conventions are specified by:
+
+``` d_code
+extern (C):
+    int foo(); // call foo() with C conventions
+```
+
+Note that
+`extern(C)`
+can be provided for all types of declarations, including
+`struct` or
+`class`, even
+though there is no corresponding match on the
+`C` side. In
+that case, the attribute is ignored. This behavior applies for nested
+functions and nested variables as well. However, for
+`static`
+member methods and
+`static`
+nested functions, adding
+`extern(C)`
+will change the calling convention, but not the mangling.
+
+D conventions are:
+
+``` d_code
+extern (D):
+```
+
+Windows API conventions are:
+
+``` d_code
+extern (Windows):
+    void *VirtualAlloc(
+        void *lpAddress,
+        uint dwSize,
+        uint flAllocationType,
+        uint flProtect
+    );
+```
+
+The Windows convention is distinct from the C convention only on Win32
+platforms, where it is equivalent to the
+[stdcall](https://en.wikipedia.org/wiki/X86_calling_conventions)
+convention.
+
+Note that a [lone
+`extern`
+keyword](../spec/declaration.html#extern) is used as a storage class.
 
 ### C++ Namespaces
 
-The `extern(C++, QualifiedIdentifier)` form creates declarations in C++ namespaces:
+The linkage form
+`extern (C++,`*QualifiedIdentifier*`)`
+creates C++ declarations that reside in C++ namespaces. The
+*QualifiedIdentifier* specifies the namespaces.
 
-```d
-extern(C++, N) { void foo(); }  // refers to C++ namespace N { void foo(); }
+``` d_code
+extern (C++, N) { void foo(); }
 ```
 
-Both qualified and unqualified access work. Ambiguities require qualification:
+refers to the C++ declaration:
 
-```d
-extern(C++, N) { void foo(); void bar(); }
-extern(C++, M) { void foo(); }
+``` cppcode
+namespace N { void foo(); }
+```
 
-void main() {
-    bar();     // OK (unambiguous)
-    M.foo();   // OK (qualified)
-    // foo();  // error — N.foo() or M.foo()?
+and can be referred to with or without qualification:
+
+``` d_code
+foo();
+N.foo();
+```
+
+Namespaces create a new named scope that is imported into its enclosing
+scope.
+
+``` d_code
+extern (C++, N) { void foo(); void bar(); }
+extern (C++, M) { void foo(); }
+
+void main()
+{
+    bar();   // ok
+    //foo(); // error - N.foo() or M.foo() ?
+    M.foo(); // ok
 }
 ```
 
-Nested namespaces:
+Multiple dotted identifiers in the *QualifiedIdentifier* create nested
+namespaces:
 
-```d
-extern(C++, N.M.R) { void foo(); }  // namespace N { namespace M { namespace R { void foo(); } } }
+``` d_code
+extern (C++, N.M) { extern (C++) { extern (C++, R) { void foo(); } } }
 N.M.R.foo();
 ```
 
-## align Attribute
+refers to the C++ declaration:
 
-Specifies alignment for variables, struct/union/class fields, and aggregate types:
-
-```d
-align(default):   // reset to default alignment (same as `align:`)
-align(1):         // packed, no alignment
-align(N):         // align to power-of-2 boundary N
+``` cppcode
+namespace N { namespace M { namespace R { void foo(); } } }
 ```
 
-```d
-struct S {
-    align(default):
-        byte a;   // offset 0
-        int b;    // offset 4
-        long c;   // offset 8
+## `align` Attribute
+
+``` bnf
+AlignAttribute:
+    align ( default )
+    align
+    align ( AssignExpression )
+```
+
+Specifies the alignment of:
+
+1.  variables
+2.  struct fields
+3.  union fields
+4.  class fields
+5.  struct, union, and class types
+
+`align(default)`
+(re)sets it to the default, which matches the default member alignment
+of the companion C compiler.
+`align` by
+itself is the same as
+`align(default)`.
+
+``` d_code
+struct S
+{
+  align(default): // same as `align:`
+    byte a;   // placed at offset 0
+    int b;    // placed at offset 4
+    long c;   // placed at offset 8
 }
 static assert(S.alignof == 8);
+static assert(S.c.offsetof == 8);
 static assert(S.sizeof == 16);
-
-struct Packed {
-    align(1):
-        byte a;   // offset 0
-        int b;    // offset 1
-        long c;   // offset 5
-}
-static assert(Packed.sizeof == 13);
 ```
 
-Override aggregate alignment from outside:
+The *AssignExpression* specifies the alignment which matches the
+behavior of the companion C compiler when non-default alignments are
+used. It must be a non-negative power of 2.
 
-```d
-align(2) struct S {
-    align(1):
-        byte a;   // offset 0
-        int b;    // offset 1
-        long c;   // offset 5
+A value of 1 means that no alignment is done; fields are packed
+together.
+
+``` d_code
+struct S
+{
+  align (1):
+    byte a;   // placed at offset 0
+    int b;    // placed at offset 1
+    long c;   // placed at offset 5
+}
+static assert(S.alignof == 1);
+static assert(S.c.offsetof == 5);
+static assert(S.sizeof == 13);
+```
+
+The natural alignment of an aggregate is the maximum alignment of its
+fields. It can be overridden by setting the alignment outside of the
+aggregate.
+
+``` d_code
+align (2) struct S
+{
+  align (1):
+    byte a;   // placed at offset 0
+    int b;    // placed at offset 1
+    long c;   // placed at offset 5
 }
 static assert(S.alignof == 2);
+static assert(S.c.offsetof == 5);
 static assert(S.sizeof == 14);
 ```
 
-Set per-field alignment:
+Setting the alignment of a field aligns it to that power of 2,
+regardless of the size of the field.
 
-```d
-struct S {
-    byte a;         // offset 0
-    align(4) byte b;  // offset 4
-    align(16) short c; // offset 16
+``` d_code
+struct S
+{
+               byte a;  // placed at offset 0
+    align (4)  byte b;  // placed at offset 4
+    align (16) short c; // placed at offset 16
 }
 static assert(S.alignof == 16);
+static assert(S.c.offsetof == 16);
 static assert(S.sizeof == 32);
 ```
 
-The `align` attribute resets to default when entering a function scope or non-anonymous aggregate, and is not inherited from base classes.
+The *AlignAttribute* is reset to the default when entering a function
+scope or a non-anonymous struct, union, class, and restored when exiting
+that scope. It is not inherited from a base class.
 
-**Warning**: Do not align GC-allocated pointers to boundaries that are not multiples of `size_t`. The garbage collector assumes this alignment. Misaligned pointers cannot be modified in `@safe` code.
+See also: [Struct Layout](../spec/struct.html#struct_layout).
 
-## deprecated Attribute
+### GC Compatibility
 
-Marks a declaration as deprecated. The compiler can warn or error when deprecated symbols are used:
+Do not align references or pointers that were allocated using
+[*NewExpression*](../spec/expression.html#NewExpression) on boundaries
+that are not a multiple of
+`size_t`. The
+garbage collector assumes that pointers and references to GC allocated
+objects will be on
+`size_t` byte
+boundaries.
 
-```d
-deprecated {
+``` d_code
+struct S
+{
+  align(1):
+    byte b;
+    int* p;
+}
+
+static assert(S.p.offsetof == 1);
+
+@safe void main()
+{
+    S s;
+    s.p = new int; // error: can't modify misaligned pointer in @safe code
+}
+```
+
+**Undefined Behavior:** If any pointers and references to GC allocated
+objects are not aligned on
+`size_t` byte
+boundaries.
+
+## `deprecated` Attribute
+
+``` bnf
+DeprecatedAttribute:
+    deprecated
+    deprecated ( AssignExpression )
+```
+
+It is often necessary to deprecate a feature in a library, yet retain it
+for backwards compatibility. Such declarations can be marked as
+`deprecated`,
+which means that the compiler can be instructed to produce an error if
+any code refers to deprecated declarations:
+
+``` d_code
+deprecated
+{
     void oldFoo();
 }
 
-oldFoo();  // Deprecated: function oldFoo is deprecated
+oldFoo();   // Deprecated: function test.oldFoo is deprecated
 ```
 
-Provide a custom message:
+Optionally a string literal or manifest constant can be used to provide
+additional information in the deprecation message.
 
-```d
+``` d_code
 deprecated("Don't use bar") void oldBar();
-oldBar();  // Deprecated: function oldBar is deprecated - Don't use bar
+oldBar();   // Deprecated: function test.oldBar is deprecated - Don't use bar
 ```
 
-The message can be a string literal, manifest constant, or CTFE-able expression.
+Calling CTFE-able functions or using manifest constants is also
+possible.
 
-## @__future Attribute
+``` d_code
+import std.format;
 
-Marks a new symbol that could cause a name clash in another module. The other module compiles but shows a deprecation warning, indicating the symbol will break existing code in the future.
+enum message = format("%s and all its members are obsolete", Foobar.stringof);
+deprecated(message) class Foobar {}
+deprecated(format("%s is also obsolete", "This class")) class BarFoo {}
 
-Currently only methods that implicitly override a `@__future` base class method show a deprecation message.
+void main()
+{
+    auto fb = new Foobar();   // Deprecated: class test.Foobar is deprecated - Foobar
+                             // and all its members are obsolete
+    auto bf = new BarFoo();  // Deprecated: class test.BarFoo is deprecated - This
+                             // class is also obsolete
+}
+```
 
-See DIP1007 for details.
+**Implementation Note:** The compiler should have a switch specifying if
+`deprecated`
+should be ignored, cause a warning, or cause an error during
+compilation.
+
+## `@__future` attribute
+
+The
+`@__future`
+attribute is used to mark a new symbol which could cause a name clash in
+another module. The other module using a symbol with the same name will
+continue to compile as before but will show a deprecation message. The
+message indicates that the new symbol will break the existing code in
+future, and the other module should be updated.
+
+**Note:** Currently only methods that implicitly override a
+`@__future`
+base class method show a deprecation message.
+
+See
+[DIP1007](https://github.com/dlang/DIPs/blob/master/DIPs/accepted/DIP1007.md)
+for details.
 
 ## Visibility Attributes
 
-| Attribute | Description |
-|-----------|-------------|
-| `private` | Accessible only within the same module. Private member functions are implicitly `final` |
-| `package` | Accessible from modules in the same package. Optionally takes a qualified package name: `package(MyPackage)` |
-| `protected` | Accessible from same module or derived classes. Only valid inside classes. Protected instance members accessed through derived classes can only be accessed on the implicit `this` object |
-| `public` | Accessible from anywhere within the executable. **Default visibility** |
-| `export` | Symbol is exported from (or imported into) the executable/shared library/DLL |
-
-### export
-
-`export` on a definition exports the symbol; on a declaration it imports it:
-
-```d
-export int x = 3;      // definition, exporting x
-export int y;           // definition, exporting y
-export extern int z;    // declaration, importing z
-
-export void f() { }     // definition, exporting f
-export void g();        // declaration, importing g
+``` bnf
+VisibilityAttribute:
+    export
+    package
+    package ( QualifiedIdentifier )
+    private
+    protected
+    public
 ```
 
-## const Attribute
+Visibility is an attribute that is one of
+`private`,
+`package`,
+`protected`,
+`public`, or
+`export`. They
+may be referred to as protection attributes in documents predating
+[DIP22](http://wiki.dlang.org/DIP22).
 
-Changes the type from `T` to `const(T)`:
+Visibility participates in [symbol name
+lookup](../spec/module.html#name_lookup).
 
-```d
+### `export` Attribute
+
+`export` means
+that a symbol can be accessed from outside the executable, shared
+library, or DLL. The symbol is said to be exported from where it is
+defined in an executable, shared library, or DLL, and imported by
+another executable, shared library, or DLL.
+
+`export`
+applied to the definition of a symbol will export it.
+`export`
+applied to a declaration of a symbol will import it. A variable is a
+definition unless
+`extern` is
+applied to it.
+
+``` d_code
+export int x = 3;    // definition, exporting `x`
+export int y;        // definition, exporting `y`
+export extern int z; // declaration, importing `z`
+
+export __gshared h = 3;        // definition, exporting `h`
+export __gshared i;            // definition, exporting `i`
+export extern __gshared int j; // declaration, importing `j`
+```
+
+A function with a body is a definition, without a body is a declaration.
+
+``` d_code
+export void f() { }  // definition, exporting `f`
+export void g();     // declaration, importing `g`
+```
+
+In Windows terminology, *dllexport* means exporting a symbol from a DLL,
+and *dllimport* means a DLL or executable is importing a symbol from a
+DLL.
+
+### `package` Attribute
+
+`package`
+extends
+`private` so
+that package members can be accessed from code in other modules that are
+in the same package. If no identifier is provided, this applies to the
+innermost package only, or defaults to
+`private` if a
+module is not nested in a package.
+
+`package` may
+have an optional parameter in the form of a dot-separated identifier
+list which is resolved as the qualified package name. The package must
+be either the module's parent package or one of its ancestors. If this
+parameter is present, the symbol will be visible in the specified
+package and all of its descendants.
+
+### `private` Attribute
+
+Symbols with
+`private`
+visibility can only be accessed from within the same module. Private
+member functions are implicitly
+[`final`](../spec/function.html#final)
+and cannot be overridden.
+
+### `protected` Attribute
+
+`protected`
+only applies inside classes (and templates as they can be mixed in) and
+means that a symbol can only be seen by members of the same module, or
+by a derived class. If accessing a protected instance member through a
+derived class member function, that member can only be accessed for the
+object instance which can be implicitly cast to the same type as ‘this’.
+`protected`
+module members are illegal.
+
+### `public` Attribute
+
+`public` means
+that any code within the executable can see the member. It is the
+default visibility attribute.
+
+## Mutability Attributes
+
+### `const` Attribute
+
+The [`const`
+type qualifier](../spec/const3.html) changes the type of the declared
+symbol from
+`T` to
+`const(T)`,
+where `T` is
+the type specified (or inferred) for the introduced symbol in the
+absence of
+`const`.
+
+``` d_code
 const int foo = 7;
 static assert(is(typeof(foo) == const(int)));
+
+const double bar = foo + 6;
+static assert(is(typeof(bar) == const(double)));
 ```
 
-Can be applied to methods (C++-style trailing syntax also works):
-
-```d
-class C {
+``` d_code
+class C
+{
     const void foo();
-    void bar() const;   // same as above
+    const
+    {
+        void bar();
+    }
+    void baz() const;
 }
+pragma(msg, typeof(C.foo)); // const void()
+pragma(msg, typeof(C.bar)); // const void()
+pragma(msg, typeof(C.baz)); // const void()
+
+static assert(is(typeof(C.foo) == typeof(C.bar)) &&
+              is(typeof(C.bar) == typeof(C.baz)));
 ```
 
-See also: [const type qualifier](../spec/const3.html).
+See also: [Methods Returning a Qualified
+Type](../spec/declaration.html#methods-returning-qualified).
 
-## immutable Attribute
+### `immutable` Attribute
 
-Changes the type from `T` to `immutable(T)`. Immutable data is compile-time or runtime constant and thread-safe.
+The
+`immutable`
+attribute modifies the type from
+`T` to
+`immutable(T)`,
+the same way as
+`const` does.
+See:
 
-See: [immutable storage class](../spec/const3.html) and [immutable type qualifier](../spec/const3.html).
+- [`immutable`
+  storage class](../spec/const3.html#immutable_storage_class)
+- [`immutable`
+  type qualifier](../spec/const3.html#immutable_type)
 
-## inout Attribute
+### `inout` Attribute
 
-Changes the type from `T` to `inout(T)`. Used for generic functions that preserve the constness of their arguments.
+The [`inout`
+attribute](../spec/const3.html#inout) modifies the type from
+`T` to
+`inout(T)`,
+the same way as
+`const` does.
 
-See: [inout](../spec/const3.html).
+## Shared Storage Attributes
 
-## shared Attribute
+### `shared` Attribute
 
-Marks data as shared between threads. Provides thread-safe access guarantees.
+See
+[`shared`](../spec/const3.html#shared).
 
-See: [shared](../spec/const3.html).
+### `__gshared` Attribute
 
-## __gshared Attribute
+By default, non-immutable global declarations reside in thread local
+storage. When a global variable is marked with the
+`__gshared`
+attribute, its value is shared across all threads.
 
-Marks global variables as shared across all threads (bypasses thread-local storage):
-
-```d
-int foo;            // Each thread has its own copy
-__gshared int bar;  // Shared by all threads
+``` d_code
+int foo;            // Each thread has its own exclusive copy of foo.
+__gshared int bar;  // bar is shared by all threads.
 ```
 
-Can also be applied to member and local variables (equivalent to `static` but thread-shared):
+`__gshared`
+may also be applied to member variables and local variables. In these
+cases,
+`__gshared`
+is equivalent to
+`static`,
+except that the variable is shared by all threads rather than being
+thread local.
 
-```d
-class Foo {
+``` d_code
+class Foo
+{
     __gshared int bar;
 }
 
-int foo() {
+int foo()
+{
     __gshared int bar = 0;
-    return bar++;  // Not thread-safe
+    return bar++; // Not thread safe.
 }
 ```
 
-**Warning**: Unlike `shared`, `__gshared` provides no safeguards against data races. The programmer is responsible for synchronization. Disallowed in `@safe` code.
+Warning: Unlike the
+[`shared`](#shared)
+attribute,
+`__gshared`
+provides no safeguards against data races or other multi-threaded
+synchronization issues. It is the responsibility of the programmer to
+ensure that access to variables marked
+`__gshared`
+is synchronized correctly.
 
-## synchronized
+`__gshared`
+is disallowed in
+`@safe` code.
 
-See [Synchronized Classes](../spec/class.html).
+### `synchronized` Attribute
 
-## @disable Attribute
+See [Synchronized Classes](../spec/class.html#synchronized-classes).
 
-Causes a compile-time error if the declaration is referenced:
+## `@disable` Attribute
 
-```d
+A reference to a declaration marked with the
+`@disable`
+attribute causes a compile time error. This can be used to explicitly
+disallow certain operations or overloads at compile time rather than
+relying on generating a runtime error.
+
+``` d_code
 @disable int x;
 @disable void foo();
 
-void main() {
-    x++;   // error: x is disabled
-    foo(); // error: foo is disabled
+void main()
+{
+    x++;   // error, x is disabled
+    foo(); // error, foo is disabled
 }
 ```
 
-Common uses:
-- `@disable this();` inside a struct disallows default construction
-- Disabling a struct copy constructor makes the struct non-copyable
+[`@disable this();`](../spec/struct.html#disable_default_construction) inside
+a struct disallows default construction.
 
-## Function Safety Attributes
+[Disabling a struct copy constructor](../spec/struct.html#disable-copy)
+makes the struct not copyable.
 
-| Attribute | Description |
-|-----------|-------------|
-| `@safe` | Function is memory-safe; no pointer arithmetic, no raw memory access |
-| `@trusted` | Function can call `@system` code but its interface is `@safe` |
-| `@system` | Unrestricted; default safety level |
+## `@safe`, `@trusted`, and `@system` Attributes
 
-See [Function Safety](../spec/function.html).
+See [Function Safety](../spec/function.html#function-safety).
 
-Variables marked `@system` cannot be accessed from `@safe` code.
+### System Variables
 
-## @nogc Attribute
+Variables marked
+`@system`
+cannot be accessed from
+`@safe` code.
 
-Function does not allocate memory via the garbage collector.
+``` d_code
+@system int* p;
 
-See [No-GC Functions](../spec/function.html).
+struct S
+{
+    @system int i;
+}
 
-## @property Attribute
+void main() @safe
+{
+    int x = *p; // error with `-preview=systemVariables`, deprecation otherwise
 
-Marks a function as a property function (can be called without parentheses).
+    S s;
+    s.i = 0; // ditto
+}
+```
 
-See [Property Functions](../spec/function.html).
+## Function Attributes
 
-## nothrow Attribute
+### `@nogc` Attribute
 
-Function does not throw exceptions.
+See [No-GC Functions](../spec/function.html#nogc-functions).
 
-See [Nothrow Functions](../spec/function.html).
+### `@property` Attribute
 
-## pure Attribute
+See [Property Functions](../spec/function.html#property-functions).
 
-Function does not access or modify global/state data beyond its parameters.
+### `nothrow` Attribute
 
-See [Pure Functions](../spec/function.html).
+See [Nothrow Functions](../spec/function.html#nothrow-functions).
 
-## ref Attribute
+### `pure` Attribute
 
-Returns by reference instead of by value.
+See [Pure Functions](../spec/function.html#pure-functions).
 
-See [ref Storage Class](../spec/declaration.html).
+## `ref` Attribute
 
-## return Attribute
+See [`ref`
+Storage Class](../spec/declaration.html#ref-storage).
 
-Used with function parameters:
-- `return ref` — return reference parameters
-- `return scope` — return scope parameters
+## `return` Attribute
 
-See [Return Ref Parameters](../spec/function.html) and [Return Scope Parameters](../spec/function.html).
+- [Return Ref Parameters](../spec/function.html#return-ref-parameters).
+- [Return Scope
+  Parameters](../spec/function.html#return-scope-parameters).
 
-## static Attribute
+## `__rvalue` Attribute
 
-- **Inside aggregates**: declaration belongs to the type, not any instance (no `this` reference). Static methods are never virtual. Static data has one instance per thread.
-- **Nested functions/types**: cannot access variables in the parent scope
-- **Inside functions**: local variable persists after function returns
-- Does **not** mean file-local (use `private` for that)
+- [*RvalueExpression*](../spec/expression.html#__rvalue-function-attribute).
 
-```d
-class Foo {
+## `static` Attribute
+
+The `static`
+attribute applies to types, functions and data.
+`static` is
+ignored when applied to other declarations.
+
+Inside an aggregate type, a
+`static`
+declaration does not apply to a particular instance of an object, but to
+the type of the object. In other words, it means there is no
+`this`
+reference.
+
+``` d_code
+class Foo
+{
     static int x;
     static int bar() { return x; }
     int foobar() { return 7; }
 }
 
-Foo.x = 6;          // no instance needed
+Foo.x = 6; // no instance needed
 assert(Foo.bar() == 6);
-// Foo.foobar();    // error: no instance
+//Foo.foobar(); // error, no instance of Foo
 
+Foo f = new Foo;
+assert(f.bar() == 6);
+assert(f.foobar() == 7);
+```
+
+Static methods are never
+[virtual](../spec/function.html#virtual-functions).
+
+Static data has one instance per thread, not one per object.
+
+A static [nested function](../spec/function.html#nested) or
+[type](../spec/struct.html#nested) cannot access variables in the parent
+scope.
+
+Inside a function, a [static local
+variable](../spec/function.html#local-static-variables) persists after
+the function returns.
+
+Static does not have the additional C meaning of being local to a file.
+Use the
+[`private`](#VisibilityAttribute)
+attribute in D to achieve that. For example:
+
+``` d_code
 module foo;
-int x = 3;          // x is global
-private int y = 4;  // y is local to module foo
+int x = 3;         // x is global
+private int y = 4; // y is local to module foo
 ```
 
-## auto Attribute
+## `auto` Attribute
 
-Enables type inference for variables and return type inference for functions:
+The `auto`
+attribute is used when there are no other attributes and [type
+inference](../spec/declaration.html#auto-declaration) is desired.
 
-```d
-auto i = 6.8;  // i is double
+``` d_code
+auto i = 6.8;   // declare i as a double
 ```
 
-See [Auto Functions](../spec/function.html).
+For functions, the
+`auto`
+attribute means return type inference. See [Auto
+Functions](../spec/function.html#auto-functions).
 
-## scope Attribute
+## `scope` Attribute
 
-Signifies a variable's pointer values will not escape the scope where the variable is declared:
+The `scope`
+attribute signifies a variable's pointer values will not escape the
+scope that the variable is declared in.
 
-```d
-scope int* x;     // scope ignored: global variable
+If the variable has a type that does not contain any indirections, the
+`scope`
+attribute is ignored.
 
-void main() {
-    scope float y;     // scope ignored: no indirections
-    scope int[2] z;    // scope ignored: static array is value type
-    scope int[] w;     // scope dynamic array
+When applied to a global variable,
+`scope` is
+also ignored, since there is no scope larger than global scope that
+pointers could escape to.
+
+``` d_code
+scope int* x; // scope ignored, global variable
+
+void main()
+{
+    // scope static int* x;  // cannot be both scope and static
+    scope float y;           // scope ignored, no indirections
+    scope int[2] z;          // scope ignored, static array is value type
+    scope int[] w;           // scope dynamic array
 }
 ```
 
-Rules:
-- Ignored for types without indirection
-- Ignored for global variables
-- Cannot be combined with `static`
-- Local scope variables with indirection cannot be assigned to variables with longer lifetime
+When applied to a local variable with a type that has indirections, its
+value may not be assigned to a variable with longer lifetime:
 
-See [scope](../spec/function.html) for full details.
+- Variables outside the [Scope
+  Statement](../spec/statement.html#scope-statement) that the variable
+  is declared in
+- Variables declared before the
+  `scope`
+  variable, since local variables are destructed in the reverse order
+  that they are declared in
+- `__gshared`
+  or `static`
+  variables
 
-## abstract Attribute
+Other operations implicitly assigning them to variables with longer
+lifetime are also disallowed:
 
-Declares a class or function as abstract. Abstract classes cannot be instantiated. Abstract functions have no implementation and must be overridden in derived classes.
+- Returning a
+  `scope`
+  variable from a function
+- Assigning a
+  `scope`
+  variable to a non-scope parameter by calling a function
+- Putting a
+  `scope`
+  variable in an array literal
 
-See [Abstract Classes](../spec/class.html).
+**Note:** escape analysis is only done in
+`@safe` code.
+The
+`-preview=dip1000`
+switch must also be enabled.
 
-## final Attribute
+The `scope`
+attribute is part of the variable declaration, not the type, and it only
+applies to the first level of indirection. For example, it is impossible
+to declare a variable as a dynamic array of scope pointers, because
+`scope` only
+applies to the
+`.ptr` of the
+array itself, not its elements.
+`scope`
+affects various types as follows:
 
-- **On classes**: prevents inheritance
-- **On functions**: prevents overriding
-- **On variables**: prevents reassignment (must be initialized)
+**Type of local variable**
 
-See [Final Classes](../spec/class.html) and [Final Functions](../spec/function.html).
+**What `scope`
+applies to**
 
-## override Attribute
+Any [Basic Data Type](../spec/type.html#basic-data-types)
 
-Explicitly marks a function as overriding a base class virtual function. Compile error if no matching base function exists.
+nothing
 
-See [Override Functions](../spec/function.html).
+[Pointer](../spec/type.html#pointers)
+`T*`
+
+the pointer value
+
+[Dynamic Array](../spec/arrays.html#dynamic-arrays)
+`T[]`
+
+the `.ptr` to
+the elements
+
+[Static Array](../spec/arrays.html#static-arrays)
+`T[n]`
+
+each element
+`T`
+
+[*Associative Array*](../spec/hash-map.html#Associative%20Array)
+`K[V]`
+
+the pointer to the implementation defined structure
+
+`struct` or
+`union`
+
+each of its member variables
+
+`function`
+pointer
+
+the pointer value
+
+[delegate](../spec/function.html#closures)
+
+both the
+`.funcptr` and
+`.ptr`
+(closure context) pointer values
+
+`class` or
+`interface`
+
+the class reference
+
+[*enum*](../spec/enum.html#enum)
+
+the base type
+
+``` d_code
+struct S
+{
+    string str; // note: string = immutable(char)[]
+    string* strPtr;
+}
+
+string escape(scope S s, scope S* sPtr, scope string[2] sarray, scope string[] darray)
+{
+    return s.str;        // invalid, scope applies to struct members
+    return *s.strPtr;    // valid, scope struct member is dereferenced
+    return sPtr.str;     // valid, struct pointer is dereferenced
+    return *sPtr.strPtr; // valid, two pointers are dereferenced
+    return sarray[0];    // invalid, scope applies to static array elements
+    return sarray[1];    // invalid, ditto
+    return darray[0];    // valid, scope applies to array pointer, not elements
+}
+```
+
+### Scope Values
+
+A "`scope`
+value" is the value of a
+`scope`
+variable, or a generated value pointing to stack allocated memory. Such
+values are generated by [slicing](../spec/arrays.html#slicing) a static
+array or creating [a pointer](../spec/type.html#pointers) to a variable
+that is (or may be) allocated on the stack:
+
+- A function parameter
+- A local variable
+- A struct member accessed through the implicit
+  `this`
+  parameter
+- The return value of a [Ref
+  Function](../spec/function.html#ref-functions)
+
+The variadic parameter from [Typesafe Variadic
+Functions](../spec/function.html#typesafe_variadic_functions) is also a
+scope value, since the arguments are passed on the stack.
+
+When a local variable is assigned a
+`scope` value,
+it is inferred
+`scope`, even
+when the variable has an explicit type and does not use the
+`auto`
+keyword.
+
+``` d_code
+@safe:
+ref int[2] identity(return ref int[2] x) {return x;}
+
+int* escape(int[2] y, scope int* z)
+{
+    int x;
+
+    auto  xPtr  = &x;            // inferred `scope int*`
+    int[] yArr  = identity(y)[]; // inferred `scope int[]`
+    int*  zCopy = z;             // inferred `scope int*`
+
+    return zCopy; // error
+}
+
+void variadic(int[] a...)
+{
+    int[] x = a; // inferred `scope int[]`
+}
+
+void main()
+{
+    variadic(1, 2, 3);
+}
+```
+
+``` d_code
+struct S
+{
+    int x;
+
+    // this method may be called on a stack-allocated instance of S
+    void f() @safe
+    {
+        int* p = &x; // inferred `scope int* p`
+        int* q = &this.x; // equivalent
+    }
+}
+```
+
+[Scope Parameters](../spec/function.html#scope-parameters) are treated
+the same as scope local variables, except that returning them is allowed
+when the function has [Function Attribute
+Inference](../spec/function.html#function-attribute-inference). In that
+case, they are inferred as [Return Scope
+Parameters](../spec/function.html#return-scope-parameters).
+
+### `scope` Class Instances
+
+When used to allocate a class instance directly, a
+`scope`
+variable signifies the RAII (Resource Acquisition Is Initialization)
+protocol. This means that the destructor for an object is automatically
+called when the reference to it goes out of scope. The destructor is
+called even if the scope is exited via a thrown exception, thus
+`scope` is
+used to guarantee cleanup.
+
+When a class is constructed with
+`new` and
+assigned to a local
+`scope`
+variable, it may be allocated on the stack and permitted in a
+`@nogc`
+context.
+
+If there is more than one
+`scope` class
+variable going out of scope at the same point, then the destructors are
+called in the reverse order that the variables were constructed.
+
+Assignment to a
+`scope`
+variable with class type, other than initialization, is not allowed,
+because that would complicate proper destruction of the variable.
+
+``` d_code
+import core.stdc.stdio : puts;
+
+class C
+{
+    ~this() @nogc { puts(__FUNCTION__); }
+}
+
+void main() @nogc
+{
+    {
+        scope c0 = new C(); // allocated on the stack
+        scope c1 = new C();
+
+        //c1 = c0; // Error: cannot rebind scope variables
+
+        // destructor of `c1` and `c0` are called here in that order
+    }
+    puts("bye");
+}
+```
+
+## OOP Attributes
+
+### `abstract` Attribute
+
+An [abstract class](../spec/class.html#abstract) must be overridden by a
+derived class. Declaring an abstract member function makes the class
+abstract.
+
+### `final` Attribute
+
+- A class can be declared
+  [`final`](../spec/class.html#final)
+  to prevent subclassing.
+- A class method can be declared
+  [`final`](../spec/function.html#final)
+  to prevent a derived class overriding it.
+- Interfaces can define
+  [`final`
+  methods](../spec/interface.html#method-bodies).
+
+### `override` Attribute
+
+See [Virtual Functions](../spec/function.html#virtual-functions).
+
+## `@mustuse` Attribute
+
+The `@mustuse`
+attribute is a compiler-recognized [UDA](#uda) defined in the D runtime
+module
+[`core.attribute`](../phobos/core_attribute.html).
+
+An expression is considered to be discarded if and only if either of the
+following is true:
+
+- it is the top-level [*Expression*](../spec/expression.html#Expression)
+  in an
+  [*ExpressionStatement*](../spec/statement.html#ExpressionStatement),
+  or
+- it is the
+  [*AssignExpression*](../spec/expression.html#AssignExpression) on the
+  left-hand side of the comma in a
+  [*CommaExpression*](../spec/expression.html#CommaExpression).
+
+It is a compile-time error to discard an expression if all of the
+following are true:
+
+- it is not an assignment expression, an increment expression, or a
+  decrement expression; and
+- its type is a
+  `struct` or
+  `union` type
+  whose declaration is annotated with
+  `@mustuse`.
+
+"Assignment expression" means either a [simple assignment
+expression](../spec/expression.html#simple_assignment_expressions) or an
+[assignment operator
+expression](../spec/expression.html#assignment_operator_expressions).
+
+"Increment expression" means a
+[*UnaryExpression*](../spec/expression.html#UnaryExpression) or
+[*PostfixExpression*](../spec/expression.html#PostfixExpression) whose
+operator is
+`++`.
+
+"Decrement expression" means a
+[*UnaryExpression*](../spec/expression.html#UnaryExpression) or
+[*PostfixExpression*](../spec/expression.html#PostfixExpression) whose
+operator is
+`--`.
+
+It is a compile-time error to attach
+`@mustuse` to
+a function declaration or to any aggregate declaration other than a
+`struct` or
+`union`
+declaration. The purpose of this rule is to reserve such usage for
+possible future expansion.
 
 ## User-Defined Attributes
 
-User-defined attributes (UDAs) are arbitrary expressions prefixed with `@` that can be attached to declarations and queried at compile time via `__traits(getAttributes, ...)`:
-
-```d
-@myAttribute int x;
-@(SomeType!) int y;
+``` bnf
+UserDefinedAttribute:
+    @ ( TemplateArgumentList )
+    @ TemplateSingleArgument
+    @ Identifier ( NamedArgumentListopt )
+    @ TemplateInstance
+    @ TemplateInstance ( NamedArgumentListopt )
 ```
 
-See [User-Defined Attributes](../spec/attribute.html).
+User-Defined Attributes (UDA) are compile-time annotations that can be
+attached to a declaration. These attributes can then be queried,
+extracted, and manipulated at compile time. There is no runtime
+component to them.
 
-## pragma
+A user-defined attribute is defined using:
 
-Compiler-specific directives that can attach metadata or control compiler behavior:
+- A list of one or more
+  [*TemplateArgument*](../spec/template.html#TemplateArgument)s
+- A compile-time expression (matching the above grammar)
+- A symbol identifier
+- An expression (matching the above grammar) to invoke with an argument
+  list at compile-time
 
-```d
-pragma(msg, "Compilation message");
-pragma(mangle, "C_name") void dFunction();
-pragma(inline) void alwaysInline();
+``` d_code
+@3 int a; // value attribute
+@("string", 7) int b; // multiple values
+
+// using compile-time constant
+enum val = 3;
+@val int a2; // has same attribute as `a`
+
+enum Foo;
+@Foo int c; // type name attribute
+
+struct Bar
+{
+    int x;
+}
+@Bar() int d; // type instance attribute
+@Bar(3) int e; // type instance attribute using initializer
 ```
 
-See [Pragma](../spec/pragma.html) for full details.
+For `e`, the
+attribute is an instance of struct
+`Bar` which is
+[statically initialized](../spec/struct.html#static_struct_init) using
+its argument.
+
+If there are multiple UDAs in scope for a declaration, they are
+concatenated:
+
+``` d_code
+@(1)
+{
+    @(2) int a;         // has UDAs (1, 2)
+    @("string") int b;  // has UDAs (1, "string")
+}
+```
+
+A function parameter can have a UDA. Parameters do not inherit UDAs from
+outside the parameter list.
+
+``` d_code
+@2 void f(@3 int p)
+{
+    pragma(msg, __traits(getAttributes, p)); // prints AliasSeq!(3)
+}
+```
+
+### `__traits(getAttributes)`
+
+UDAs can be extracted into a [compile-time
+sequence](../spec/template.html#variadic-templates) using
+`__traits`:
+
+``` d_code
+@('c') string s;
+pragma(msg, __traits(getAttributes, s)); // prints AliasSeq!('c')
+```
+
+If there are no user-defined attributes for the symbol, an empty
+sequence is returned. The result can be used just like any compile-time
+sequence - it can be indexed, passed as template parameters, etc.
+
+``` d_code
+enum e = 7;
+@("hello") struct SSS { }
+@(3)
+{
+    @(4) @e @SSS int foo;
+}
+
+alias TP = __traits(getAttributes, foo);
+
+pragma(msg, TP); // prints AliasSeq!(3, 4, 7, (SSS))
+pragma(msg, TP[2]); // prints 7
+```
+
+Any types in the sequence can be used to declare things:
+
+``` d_code
+TP[3] a; // a is declared as an SSS
+```
+
+The attribute of the type name is not the same as the attribute of the
+variable:
+
+``` d_code
+pragma(msg, __traits(getAttributes, a)); // prints AliasSeq!()
+pragma(msg, __traits(getAttributes, typeof(a))); // prints AliasSeq!("hello")
+```
+
+### Usage
+
+Of course, the real value of UDAs is to be able to create user-defined
+types with specific values. Having attribute values of basic types does
+not scale.
+
+Whether the attributes are values or symbols is up to the user, and
+whether later attributes accumulate or override earlier ones is also up
+to how the user interprets them.
+
+### Templates
+
+If a UDA is attached to a template declaration, then it will be
+automatically attached to all direct members of instances of that
+template. If any of those members are templates themselves, this rule
+applies recursively:
+
+``` d_code
+@("foo") template Outer(T)
+{
+    struct S
+    {
+        int x;
+    }
+    int y;
+    void fun() {}
+    @("bar") template Inner(U)
+    {
+        int z;
+    }
+}
+
+pragma(msg, __traits(getAttributes, Outer!int.S));
+// prints AliasSeq!("foo")
+pragma(msg, __traits(getAttributes, Outer!int.S.x));
+// prints AliasSeq!()
+pragma(msg, __traits(getAttributes, Outer!int.y));
+// prints AliasSeq!("foo")
+pragma(msg, __traits(getAttributes, Outer!int.fun));
+// prints AliasSeq!("foo")
+pragma(msg, __traits(getAttributes, Outer!int.Inner));
+// prints AliasSeq!("foo", "bar")
+pragma(msg, __traits(getAttributes, Outer!int.Inner!int.z));
+// prints AliasSeq!("foo", "bar")
+```
+
+UDAs cannot be attached to template parameters.
