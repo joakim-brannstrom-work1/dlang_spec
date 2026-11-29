@@ -34,16 +34,6 @@ template t(T) // declare type parameter T
 }
 ```
 
-A template parameter can have a *specialization* which constrains an
-argument the *TemplateParameter* can accept.
-
-``` d_code
-template t(T : int) // type T must implicitly convert to int
-{
-    ...
-}
-```
-
 If multiple templates with the same *Identifier* are declared, they are
 distinct if they have different parameters or are differently
 specialized.
@@ -97,6 +87,7 @@ TemplateSingleArgument:
     null
     this
     SpecialKeyword
+    Vector
 ```
 
 A template argument can be a type, compile-time expression or a symbol.
@@ -267,6 +258,16 @@ Template parameters can take types, values, symbols, or sequences.
   evaluated at compile time.
 - Alias parameters can take almost any symbol.
 - Sequence parameters can take zero or more types, values or symbols.
+
+A template parameter can have a *specialization* which constrains an
+argument the *TemplateParameter* can accept.
+
+``` d_code
+template t(T : int) // type T must implicitly convert to int
+{
+    ...
+}
+```
 
 [A default argument](#template_parameter_def_values) specifies the type,
 value or symbol to use for the *TemplateParameter* when a matching
@@ -781,6 +782,41 @@ void fun()
 ```
 
 #### Specialization
+
+An alias parameter specialization constrains which arguments the
+parameter will match. The specialization can be either a type or a
+compile-time expression.
+
+**Type specialization:** The argument must refer to the same type symbol
+as the specialization. Type qualifiers such as
+`const` are
+ignored, so
+`const(S)` and
+`S` are
+treated as the same specialization.
+
+``` d_code
+struct S {}
+struct T {}
+
+template Foo(alias s : S) {}
+
+alias f1 = Foo!S;         // ok
+alias f2 = Foo!(const(S)); // ok: qualifiers ignored
+//alias f3 = Foo!T;       // error: T is not S
+//alias f4 = Foo!1;       // error: 1 is not a type symbol
+```
+
+**Expression specialization:** The argument must be a compile-time
+expression that evaluates to the same value as the specialization.
+
+``` d_code
+template Bar(alias n : 3) {}
+
+alias b1 = Bar!3;       // ok
+alias b2 = Bar!(1 + 2); // ok: evaluates to 3
+//alias b3 = Bar!4;     // error: 4 != 3
+```
 
 Alias parameters can accept both literals and user-defined type symbols,
 but they are less specialized than the matches to type parameters and

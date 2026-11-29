@@ -38,6 +38,10 @@ VectorBaseType:
     Type
 
 FundamentalType:
+    void
+    ArithmeticType
+
+ArithmeticType:
     bool
     byte
     ubyte
@@ -61,7 +65,6 @@ FundamentalType:
     cfloat
     cdouble
     creal
-    void
 
 TypeSuffixes:
     TypeSuffix TypeSuffixesopt
@@ -91,32 +94,34 @@ QualifiedIdentifier:
 
 ## Basic Data Types
 
-| **Keyword**                                                               | **Default Initializer (`.init`)** | **Description**                                                               |
-|---------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| [`void`](#void) | no default initializer                                                                      | `void` has no value |
-| [`bool`](#bool) | `false`                           | boolean value                                                                 |
-| `byte`          | `0`                               | signed 8 bits                                                                 |
-| `ubyte`         | `0u`                              | unsigned 8 bits                                                               |
-| `short`         | `0`                               | signed 16 bits                                                                |
-| `ushort`        | `0u`                              | unsigned 16 bits                                                              |
-| `int`           | `0`                               | signed 32 bits                                                                |
-| `uint`          | `0u`                              | unsigned 32 bits                                                              |
-| `long`          | `0L`                              | signed 64 bits                                                                |
-| `ulong`         | `0uL`                             | unsigned 64 bits                                                              |
-| ~~`cent`~~      | `0`                               | signed 128 bits                                                               |
-| ~~`ucent`~~     | `0u`                              | unsigned 128 bits                                                             |
-| `float`         | `float.nan`                       | 32 bit floating point                                                         |
-| `double`        | `double.nan`                      | 64 bit floating point                                                         |
-| `real`          | `real.nan`                        | largest floating point size available                                         |
-| ~~`ifloat`~~    | `float.nan*1.0i`                 | imaginary float                                                               |
-| ~~`idouble`~~   | `double.nan*1.0i`                | imaginary double                                                              |
-| ~~`ireal`~~     | `real.nan*1.0i`                  | imaginary real                                                                |
-| ~~`cfloat`~~    | `float.nan+float.nan*1.0i`       | a complex number of two float values                                          |
-| ~~`cdouble`~~   | `double.nan+double.nan*1.0i`     | complex double                                                                |
-| ~~`creal`~~     | `real.nan+real.nan*1.0i`         | complex real                                                                  |
-| `char`          | `'\xFF'`                          | unsigned 8 bit (UTF-8 code unit)                                              |
-| `wchar`         | `'\uFFFF'`                        | unsigned 16 bit (UTF-16 code unit)                                            |
-| `dchar`         | `'\U0000FFFF'`                    | unsigned 32 bit (UTF-32 code unit)                                            |
+| **Keyword**                                                                             | **Default Initializer (`.init`)** | **Description**                                                               |
+|-----------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| [`void`](#void)               | no default initializer                                                                      | `void` has no value |
+| [`bool`](#bool)               | `false`                           | boolean value                                                                 |
+| `byte`                        | `0`                               | signed 8 bits                                                                 |
+| `ubyte`                       | `0u`                              | unsigned 8 bits                                                               |
+| `short`                       | `0`                               | signed 16 bits                                                                |
+| `ushort`                      | `0u`                              | unsigned 16 bits                                                              |
+| `int`                         | `0`                               | signed 32 bits                                                                |
+| `uint`                        | `0u`                              | unsigned 32 bits                                                              |
+| `long`                        | `0L`                              | signed 64 bits                                                                |
+| `ulong`                       | `0uL`                             | unsigned 64 bits                                                              |
+| ~~`cent`~~                    | `0`                               | signed 128 bits                                                               |
+| ~~`ucent`~~                   | `0u`                              | unsigned 128 bits                                                             |
+| `float`                       | `float.nan`                       | 32 bit floating point                                                         |
+| `double`                      | `double.nan`                      | 64 bit floating point                                                         |
+| `real`                        | `real.nan`                        | largest floating point size available                                         |
+| ~~`ifloat`~~                  | `ifloat.nan`                      | imaginary float                                                               |
+| ~~`idouble`~~                 | `idouble.nan`                     | imaginary double                                                              |
+| ~~`ireal`~~                   | `ireal.nan`                       | imaginary real                                                                |
+| ~~`cfloat`~~                  | `cfloat.nan`                      | a complex number of two float values                                          |
+| ~~`cdouble`~~                 | `cdouble.nan`                     | complex double                                                                |
+| ~~`creal`~~                   | `creal.nan`                       | complex real                                                                  |
+| `char`                        | `'\xFF'`                          | unsigned 8 bit (UTF-8 code unit)                                              |
+| `wchar`                       | `'\uFFFF'`                        | unsigned 16 bit (UTF-16 code unit)                                            |
+| `dchar`                       | `'\U0000FFFF'`                    | unsigned 32 bit (UTF-32 code unit)                                            |
+| `typeof(null)`                | `null`                            | type of the null literal                                                      |
+| [`typeof(*null)`](#noreturn) | `assert(0)`                       | bottom type that has no values                                                |
 
 Basic Data Types
 
@@ -147,13 +152,31 @@ favor of
 
 ## Derived Data Types
 
-- Pointers
-- [Static Arrays](../spec/arrays.html#static-arrays)
-- [Dynamic Arrays](../spec/arrays.html#dynamic-arrays)
-- [Associative Arrays](../spec/hash-map.html)
-- [Function Types](#functions)
+A derived data type is a [*Type*](#Type) which either:
+
+- is [*`TypeCtor`*](#TypeCtor)` `[*`Type`*](#Type)
+- is
+  [*`TypeCtor`*](#TypeCtor)` ```(``` `[*`Type`*](#Type)` ```)``
+- is a [type sequence](../spec/template.html#homogeneous_sequences)
+- has a [*TypeSuffix*](#TypeSuffix)
+
+Types with a *TypeSuffix* are:
+
+- [Pointers](#pointers)
+
+- - [Function Pointer Types](#function-pointers)
+
 - [Delegate Types](#delegates)
-- [Type Sequences](../spec/template.html#homogeneous_sequences)
+
+- [Static Arrays](../spec/arrays.html#static-arrays)
+
+- [Dynamic Arrays](../spec/arrays.html#dynamic-arrays)
+
+- [Associative Arrays](../spec/hash-map.html)
+
+- [Indexed/sliced](../spec/template.html#seq-ops) type sequences
+
+Examples:
 
 ``` d_code
 int* p; // pointer
@@ -163,9 +186,33 @@ int[] da; // dynamic array/slice
 int[string] aa; // associative array
 void function() fp; // function pointer
 
+const(int) v = 2; // constant
+
 import std.meta : AliasSeq;
 AliasSeq!(int, string) tsi; // type sequence instance
 ```
+
+**Note:** A derived data type is distinct from a [derived class
+type](../spec/class.html).
+
+### Component Types
+
+A derived data type has at least one *component type*:
+
+| **Type**                                                                                                                                        | **Component Types**                                                                                                          |
+|-------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
+| *TypeCtor*`(T)`                                                                       | `T`                                                                |
+| `T*`                                                                                 | `T`                                                                |
+| `T[]`                                                                               | `T`                                                                |
+| `T[`*AssignExpression*`]` | `T`                                                                |
+| `V[K]`                                                                              | `K`, `V` |
+| `AliasSeq!(Params)`                                                                   | `Params`                                                           |
+
+[Applying a type qualifier](../spec/const3.html) to a derived data type
+will also apply it to all its component types.
+
+See also: [Pattern Matching a Derived Data
+Type](../spec/expression.html#is-derived-data-type).
 
 ### Pointers
 
@@ -248,12 +295,8 @@ See also: [*CastExpression*](../spec/expression.html#CastExpression).
 
 ### Pointer Conversions
 
-Any [pointer](#pointers) implicitly converts to a
-`void`
-pointer - see below.
-
-Casting between pointers and non-pointers is allowed. Some pointer casts
-are disallowed in
+[Casting between](../spec/expression.html#cast_pointers) pointers and
+non-pointers is allowed. Some pointer casts are disallowed in
 [`@safe`
 code](../spec/memory-safe-d.html).
 
@@ -263,113 +306,209 @@ points to data allocated by the garbage collector.
 ### Implicit Conversions
 
 Implicit conversions are used to automatically convert types as
-required. The rules for integers are detailed in the next sections.
+required.
 
+- [`bool`](#bool)
+  implicitly converts to an integer.
+- An integer implicitly converts to another integer type whose
+  [`.sizeof`](../spec/property.html#sizeof)
+  is the same or larger than the source type.
+- Integers implicitly convert to
+  `float`/`double`/`real`.
+- `float`/`double`/`real`
+  implicitly convert to each other.
 - An enum can be [implicitly converted](../spec/enum.html#named_enums)
   to its base type (but going the other way requires an explicit
   conversion).
-
 - [`noreturn`](#noreturn)
   implicitly converts to any type.
-
-- Static and dynamic arrays implicitly convert to
-  [`void`
-  arrays](../spec/arrays.html#void_arrays). The
-  `void`
-  element type for the array may need a [type
-  qualifier](../spec/const3.html), depending on the source element type:
-
-- - An array with non-mutable elements will implicitly convert to
-    `const(void)[]`,
-    but not
-    `void[]`.
-  - An array with
-    `shared`
-    elements will implicitly convert to
-    `shared(void)[]`,
-    but not
-    `void[]`.
-
-- Any pointer implicitly converts to a void pointer. As for void arrays,
-  the `void`
-  element type may need a type qualifier.
-
+- A struct may implicitly convert to the target of its
+  [*AliasThis*](../spec/struct.html#AliasThis).
+- A class instance implicitly converts to its [inherited
+  types](../spec/class.html#super_class).
+- An interface instance [implicitly
+  converts](../spec/interface.html#declarations) to any inherited
+  interfaces.
+- A static array [implicitly
+  converts](../spec/arrays.html#implicit-conversions) to a dynamic
+  array.
+- Static arrays, dynamic arrays and pointers implicitly [convert to void
+  element type](../spec/arrays.html#void-element-conversion).
+- Static arrays, dynamic arrays and pointers of class element type may
+  have [implicit conversions](#class-conversions).
 - [Function pointers and
   delegates](../spec/function.html#function-pointers-delegates) can
-  convert to covariant types.
+  convert to [covariant types](#covariance).
 
 ``` d_code
-void main()
+void test(bool b)
 {
-    noreturn n;
-    int i = n;
-    void* p = &i;
+    short s = b;
+    int i = s;
+    float f = i;
 
-    const int[] a;
-    const(void)[] cv = a;
-    //void[] va = a; // error
+    noreturn n();
+    i = n();
 }
 
 void f(int x) pure;
 void function(int) fp = &f; // pure is covariant with non-pure
 ```
 
-See also [Implicit Qualifier
-Conversions](../spec/const3.html#implicit_qualifier_conversions).
+See also:
 
-#### Class Conversions
+- [Implicit Qualifier
+  Conversions](../spec/const3.html#implicit_qualifier_conversions)
+- [Casting Integers](../spec/expression.html#cast_integers)
 
-A derived class can be implicitly converted to its base class, but going
-the other way requires an explicit cast. For example:
+### Class Element Conversion
+
+Given class types
+`T` and
+`U`, and
+`U` inherits
+from `T`, the
+following rules apply.
+
+A pointer
+`T*` can be
+implicitly converted to
+`U*` if both:
+
+- `U` is not
+  mutable
+- `U` has
+  [compatible type
+  qualifiers](../spec/const3.html#implicit_qualifier_conversions) with
+  `T`
+
+Likewise, a dynamic array
+`T[]` can be
+implicitly converted to
+`U[]` if
+both:
+
+- `U` is not
+  mutable
+- `U` has
+  [compatible type
+  qualifiers](../spec/const3.html#implicit_qualifier_conversions) with
+  `T`
+
+A static array
+`T[dim]` can
+be implicitly converted to
+`U[dim]` if
+either:
+
+- `U` and
+  `T` are both
+  mutable
+- `U` has
+  [compatible type
+  qualifiers](../spec/const3.html#implicit_qualifier_conversions) with
+  `T`
 
 ``` d_code
-class Base {}
-class Derived : Base {}
-Base bd = new Derived();              // implicit conversion
-Derived db = cast(Derived)new Base(); // explicit conversion
+class C; // inherits from Object
+
+void test()
+{
+    C* pc;
+    //Object* po = pc; // error
+    const(Object)* po = pc; // OK, `*po` is const
+    immutable C* pic;
+    po = pic;
+
+    C[1] sc;
+    Object[1] so = sc; // OK, `so` can be mutable
+
+    C[] ac = sc;
+    //Object[] ao = ac; // error
+    const Object[] ao = ac;
+}
 ```
 
-A dynamic array, say
-`x`, of a
-derived class can be implicitly converted to a dynamic array, say
-`y`, of a base
-class iff elements of
-`x` and
-`y` are
-qualified as being either both
-`const` or
-both
-`immutable`.
+**Rationale:** These rules prevent a derived class element from being
+overwritten by a base class instance.
+
+### Function Pointer Conversions
+
+A function pointer type
+`Source`
+implicitly converts to another type
+`Target` if:
+
+- Its [return type is
+  *covariant*](https://en.wikipedia.org/wiki/Covariant_return_type) with
+  `Target`'s.
+- Its [function attributes](../spec/function.html) are *covariant* with
+  `Target`'s.
+- Each [parameter is
+  *contravariant*](https://en.wikipedia.org/wiki/Type_variance#Contravariant_method_parameter_type)
+  with the corresponding parameter in
+  `Target`.
+
+A conversion is covariant if the source type is more restricted than the
+target type. The following function pointer type conversions are
+covariant:
+
+| **Source type**                                                              | **Target type**                                                                                                                                   | **When**                                                                                                                                                   |
+|------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `pure FP`          | `FP` - a function pointer                                                               |                                                                                                                                                            |
+| `nothrow FP`       | `FP`                                                                                    |                                                                                                                                                            |
+| `@nogc FP`         | `FP`                                                                                    |                                                                                                                                                            |
+| `@safe FP`         | `@trusted FP` or `@system FP` |                                                                                                                                                            |
+| `S function(Args)` | `B function(Args)`                                                                      | S is a subtype of B and neither function pointer is [`ref`](../spec/function.html#ref-functions) |
 
 ``` d_code
-class Base {}
-class Derived : Base {}
-const(Base)[] ca = (const(Derived)[]).init; // `const` elements
-immutable(Base)[] ia = (immutable(Derived)[]).init; // `immutable` elements
+// removing function attributes
+pure nothrow @nogc @safe int f0();
+int function() fp0 = &f0; // OK, calling fp0 can't violate f0's attributes
+static assert(!is(typeof(fp0) : typeof(&f0))); // cannot add attributes to fp0
+
+// qualifying return type
+int* f1();
+const(int*) function() fp1 = &f1; // OK, const(int*) is a subtype of int*
+static assert(!is(typeof(fp1) : typeof(&f1))); // cannot unqualify return type of fp1
+
+// returning a base type
+int* f2();
+void* function() fp2 = &f2; // OK, void* is a subtype of int*
+static assert(!is(typeof(fp2) : typeof(&f2))); // fp2 cannot return subtype
 ```
 
-A static array, say
-`x`, of a
-derived class can be implicitly converted to a static array, say
-`y`, of a base
-class iff elements of
-`x` and
-`y` are
-qualified as being either both
-`const` or
-both
-`immutable` or
-both mutable (neither
-`const` nor
-`immutable`).
+A conversion is contravariant if the source type is more general than
+the target type. The following conversions are contravariant:
+
+| **Source type**                                                                                                                                                  | **Target type**                                                                                                                                | **When**                                                                                                                                                                 |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `@trusted FP`                                                                                          | `@safe FP` or `@system FP` |                                                                                                                                                                          |
+| `R function(`[*TypeCtors*](#TypeCtors)`(P))` | `R function(P)`                                                                      | P is a reference type and `is(P :`*TypeCtors*`(P))` |
+| `R function(scope P)`                                                                                  | `R function(P)`                                                                      |                                                                                                                                                                          |
+
+**Note:** A
+`const`
+parameter is more general than a mutable one because [it accepts
+both](../spec/const3.html#implicit_qualifier_conversions) mutable and
+const arguments.
+
+See also
+[`return`
+attribute variance](../spec/function.html#rsr_covariance).
 
 ``` d_code
-class Base {}
-class Derived : Base {}
-Base[3] ma = (Derived[3]).init; // mutable elements
-const(Base)[3] ca = (const(Derived)[3]).init; // `const` elements
-immutable(Base)[3] ia = (immutable(Derived)[3]).init; // `immutable` elements
+// unqualifying a parameter
+void f3(const int*);
+void function(int*) fp3 = &f3; // OK
+static assert(!is(typeof(fp3) : typeof(&f3))); // cannot qualify parameter
 ```
+
+See also:
+
+- [`is(T : U)`](../spec/expression.html#is-type-convert)
+- [`override`
+  method covariance](../spec/function.html#covariance)
 
 ### Integer Promotions
 
@@ -618,6 +757,26 @@ notably used for:
 - [Void arrays](../spec/arrays.html#void_arrays).
 - [Ignoring a value](../spec/expression.html#cast_void) by casting to
   `void`.
+- The type of a symbol resolving to a
+  [*TemplateDeclaration*](../spec/template.html#TemplateDeclaration).
+- The type of a non-eponymous
+  [*TemplateInstance*](../spec/template.html#TemplateInstance).
+
+``` d_code
+void f();
+static assert(is(typeof(f()) == void));
+
+void* ptr;
+static assert(is(typeof(ptr[0]) == void));
+
+template t() {}
+static assert(is(typeof(t) == void));
+static assert(is(typeof(t!()) == void));
+```
+
+**Rationale:** To simplify the grammar, an expression can resolve to a
+template or template instantiation. A valid expression must have a valid
+type.
 
 `void.sizeof`
 is 1 (not 0).
@@ -633,8 +792,8 @@ The bool type is a byte-size type that can only hold the value
 `true` or
 `false`.
 
-The only operators that can accept operands of type bool are:
-`&`
+The only operators that directly accept operands of type bool are:
+`&`,
 `|`,
 `^`,
 `&``=`,
@@ -661,9 +820,10 @@ implicitly converted to the
 respectively. Casting an expression to
 `bool` means
 testing `!=0`
-for arithmetic types, and
+for an [*ArithmeticType*](#ArithmeticType), and
 `!=null` for
-pointers or references.
+pointers or reference types. See [Boolean
+Conversion](../spec/statement.html#boolean-conditions) for details.
 
 **Undefined Behavior:**
 
@@ -675,8 +835,13 @@ pointers or references.
   `bool`.
 
 ``` d_code
+bool b = 1; // int literal converted to `true`
+assert(b);
+assert(b + b == 2); // b promoted to int
+
 byte i = 2;
-bool b = cast(bool) i; // OK, same as `i != 0`
+//b = i; // Error
+b = cast(bool) i; // OK, same as `i != 0`
 assert(b);
 
 bool* p = cast(bool*) &i; // unsafe cast
@@ -696,14 +861,18 @@ Function types are not included in the [*Type*](#Type) grammar. A
 function type e.g.
 `int(int)`
 [can be aliased](../spec/declaration.html#alias-function). A function
-type is only used for type tests or as the target type of a pointer.
+type is only used for type tests (see below) or as the target type of a
+pointer.
 
 Instantiating a function type is illegal. Instead, a pointer to function
-or delegate can be used. Those have these type forms respectively:
+or delegate can be used.
+
+### Function Pointers
+
+A function pointer type has the following form:
 
 ``` bnf
 Type function Parameters FunctionAttributesopt
-Type delegate Parameters MemberFunctionAttributesopt
 ```
 
 ``` d_code
@@ -717,7 +886,11 @@ See [Function Pointers](../spec/function.html#function-pointers).
 
 ### Delegates
 
-Delegates are an aggregate of two pieces of data, a *context pointer*
+``` bnf
+Type delegate Parameters MemberFunctionAttributesopt
+```
+
+A delegate is an aggregate of two pieces of data, a *context pointer*
 and a *function pointer*. A valid delegate holds either:
 
 - An object reference and a pointer to a non-static [member
@@ -880,16 +1053,6 @@ struct S
     @property int foo() { return 1; }
 }
 typeof(S.foo) n;  // n is declared to be an int
-```
-
-If the expression is a [Template](../spec/template.html),
-`typeof` gives
-the type
-`void`.
-
-``` d_code
-template t {}
-static assert(is(typeof(t) == void));
 ```
 
 ## Mixin Types

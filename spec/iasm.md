@@ -1,6 +1,6 @@
 # Inline Assembler
 
-[<img src="../images/d5.gif" data-border="0" data-align="right" width="284" height="186" alt="Some Assembly Required" />](http://digitalmars.com/gift/index.html)
+[<img src="../images/SomeAssemblySmall.png" data-border="0" data-align="right" width="284" height="186" alt="Some Assembly Required" />](http://digitalmars.com/gift/index.html)
 
 D, being a systems programming language, provides an inline assembler.
 The inline assembler is standardized for D implementations across the

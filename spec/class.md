@@ -97,7 +97,7 @@ attributes](../spec/attribute.html#visibility_attributes). The default
 visibility attribute is
 `public`.
 
-### Super Class
+### Inheritance
 
 All classes inherit from a super class. If one is not specified, a class
 inherits from [`Object`](../phobos/object.html#.Object).
@@ -114,9 +114,22 @@ from multiple [interfaces](../spec/interface.html). If a super class is
 declared, it must come before any interfaces. Commas are used to
 separate inherited types.
 
+A class instance implicitly converts to its inherited types. Converting
+a base class instance to a subclass requires a [dynamic
+cast](../spec/expression.html#cast_class):
+
+``` d_code
+class Base {}
+class Derived : Base {}
+
+Base b = new Derived();         // implicit conversion
+Derived d = cast(Derived) b;    // explicit conversion
+```
+
 ### Fields
 
-Class members are always accessed with the
+Non-static member variables are called fields. Members of a class
+instance are accessed with the
 `.` operator.
 
 Members of a base class can be accessed by prepending the name of the
@@ -209,13 +222,15 @@ void main()
 
 ### Accessing Hidden Fields
 
-The properties
+The property
 `.__vptr`
-and
+gives access to the class object's vtbl\[\], but should not be used in
+user code. The
 `.__monitor`
-give access to the class object's vtbl\[\] and monitor, respectively,
-but should not be used in user code. See [the
-ABI](../spec/abi.html#classes) for details.
+field is defined in druntime, but excluded from
+`.tupleof` and
+introspection from traits. See [the ABI](../spec/abi.html#classes) for
+details.
 
 See also: [Context Pointer](#nested-context).
 
@@ -781,8 +796,9 @@ class C
 }
 ```
 
-If a field's type has disabled default construction, then it must be
-initialized in the constructor.
+If a field's type has [disabled default
+construction](../spec/struct.html#disable_default_construction), then it
+must be initialized in the constructor.
 
 ``` d_code
 struct S { int y; @disable this(); }
@@ -838,7 +854,7 @@ void main()
 - Only one destructor can be declared per class, although other
   destructors [can be mixed
   in](../spec/template-mixin.html#destructors).
-- A destructor does not have any parameters or attributes.
+- A destructor does not have any parameters.
 - A destructor is always virtual.
 
 The destructor is expected to release any non-GC resources held by the
@@ -1485,7 +1501,7 @@ An anonymous nested class is both defined and instantiated with a
 
 ``` bnf
 NewAnonClassExpression:
-    new class ConstructorArgsopt AnonBaseClassListopt AggregateBody
+    new PlacementExpressionopt class ConstructorArgsopt AnonBaseClassListopt AggregateBody
 
 ConstructorArgs:
     ( NamedArgumentListopt )

@@ -1,10 +1,11 @@
 # Structs, Unions
 
-## Introduction
+## Overview
 
 Whereas [classes](../spec/class.html) are reference types, structs and
-unions are value types. Structs are simple aggregations of data and
-their associated operations on that data.
+unions are value types.
+
+### Structs
 
 ``` bnf
 StructDeclaration:
@@ -18,21 +19,16 @@ AnonStructDeclaration:
 ```
 
 ``` bnf
-UnionDeclaration:
-    union Identifier ;
-    union Identifier AggregateBody
-    UnionTemplateDeclaration
-    AnonUnionDeclaration
-
-AnonUnionDeclaration:
-    union AggregateBody
-```
-
-``` bnf
 AggregateBody:
     { DeclDefsopt }
 ```
 
+Structs are simple aggregations of data and their associated operations
+on that data.
+
+The non-static data members of a struct are called *fields*. Members of
+a struct instance are accessed with the
+`.` operator.
 The following example declares a struct type with a single integer
 field:
 
@@ -44,7 +40,7 @@ struct S
 
 void main()
 {
-    S a;
+    S a; // declare struct instance
     a.i = 3;
 
     S b = a; // copy a
@@ -54,10 +50,19 @@ void main()
 }
 ```
 
+Assigning (or initializing) a struct instance from an
+[lvalue](../spec/expression.html#.define-lvalue) will copy the original
+struct.
+
+A struct is defined to not have an identity; that is, the implementation
+is free to make bit copies of the struct as convenient.
+
+### Storage
+
 For local variables, a struct/union instance is allocated on the stack
 by default. To allocate on the heap, use
 [`new`](../spec/expression.html#new_expressions),
-which gives a pointer.
+which gives a [pointer](../spec/type.html#pointers).
 
 A pointer to a struct or union is
 automatically dereferenced when using the
@@ -65,13 +70,61 @@ automatically dereferenced when using the
 to access members.
 
 ``` d_code
+struct S { int i; }
+
 S* p = new S;
-assert(p.i == 0); // `p.i` is the same as `(*p).i`
+S* q = p;
+
+p.i = 2; // `p.i` is the same as `(*p).i`
+assert(q.i == 2); // q points to the same struct instance as p
 ```
 
 **Note:** There is no
 `->` operator
 as in C.
+
+**See also:** [Struct Layout](#struct_layout).
+
+#### Disabling `new`
+
+``` bnf
+NewDeclaration:
+    new ( ) ;
+```
+
+`new` can be
+disallowed on an
+[*AggregateDeclaration*](../spec/declaration.html#AggregateDeclaration)
+with `@disable new();`:
+
+``` d_code
+struct S
+{
+    @disable new();
+}
+
+void main()
+{
+    S s; // OK
+    S* p = new S; // Error, `new` is disabled
+}
+```
+
+**Note:** Such an aggregate instance can still be
+[emplaced](../phobos/core_lifetime.html#.emplace) into a memory buffer.
+
+### Unions
+
+``` bnf
+UnionDeclaration:
+    union Identifier ;
+    union Identifier AggregateBody
+    UnionTemplateDeclaration
+    AnonUnionDeclaration
+
+AnonUnionDeclaration:
+    union AggregateBody
+```
 
 A struct can contain multiple fields which are stored sequentially.
 Conversely, multiple fields in a union use overlapping storage.
@@ -95,44 +148,31 @@ void main()
 
 ## Members
 
-### Struct Members
+The following table shows which declarations a struct or union can
+contain:
 
-A struct definition can contain:
+| **Members**                                                       | **Struct** | **Union** |
+|-------------------------------------------------------------------|------------|-----------|
+| Fields                                                            | ✔          | ✔         |
+| [Bit Fields](#bitfields)                                          | ✔          | ✔         |
+| [Static](../spec/attribute.html#static) fields                    | ✔          | ✔         |
+| [Anonymous Structs and Unions](#anonymous)                        | ✔          | ✔         |
+| [Member Functions](#member-functions)                             | ✔          | ✔         |
+| [Static](../spec/attribute.html#static) member functions          | ✔          | ✔         |
+| [Constructors](#struct-constructor)                               | ✔          | ✔         |
+| [Copy Constructors](#struct-copy-constructor)                     | ✔          | ✔         |
+| [Postblits](#struct-postblit)                                     | ✔          |           |
+| [Destructors](#struct-destructor)                                 | ✔          |           |
+| [Invariants](#Invariant)                                          | ✔          |           |
+| [Operator Overloading](../spec/operatoroverloading.html)          | ✔          | ✔         |
+| [Alias This](#alias-this)                                         | ✔          | ✔         |
+| Other declarations (see [*DeclDef*](../spec/module.html#DeclDef)) | ✔          | ✔         |
 
-- Fields
-- [Static](../spec/attribute.html#static) fields
-- [Anonymous Structs and Unions](#anonymous)
-- [Member Functions](#member-functions)
-  - [Static](../spec/attribute.html#static) member functions
-  - [Constructors](#struct-constructor)
-  - [Destructors](#struct-destructor)
-  - [Invariants](#Invariant)
-  - [Operator Overloading](../spec/operatoroverloading.html)
-- [Alias This](#alias-this)
-- Other declarations (see [*DeclDef*](../spec/module.html#DeclDef))
+### Union Limitations
 
-A struct is defined to not have an identity; that is, the implementation
-is free to make bit copies of the struct as convenient.
-
-**Best Practices:**
-
-1.  Bit fields are supported with the
-    [bitfields](https://dlang.org/phobos/std_bitmanip.html#bitfields)
-    template.
-
-### Union Members
-
-A union definition can contain:
-
-- Fields
-- [Static](../spec/attribute.html#static) fields
-- [Anonymous Structs and Unions](#anonymous)
-- [member functions](../spec/class.html#member-functions)
-  - static member functions
-  - [Constructors](#UnionConstructor)
-  - [Operator Overloading](../spec/operatoroverloading.html)
-- [Alias This](#alias-this)
-- Other declarations (see [*DeclDef*](../spec/module.html#DeclDef))
+Unions may not have postblits, destructors, or invariants. A constructed
+field with a destructor may need to be [destroyed
+manually](#union-field-destruction).
 
 ### Recursive Structs and Unions
 
@@ -154,11 +194,10 @@ struct S
 
 ## Struct Layout
 
-The non-static data members of a struct are called *fields*. Fields are
-laid out in lexical order. Fields are aligned according to the [Align
-Attribute](../spec/attribute.html#align) in effect. Unnamed padding is
-inserted between fields to align fields. There is no padding between the
-first field and the start of the object.
+Fields are laid out in lexical order. Fields are aligned according to
+the [Align Attribute](../spec/attribute.html#align) in effect. Unnamed
+padding is inserted between fields to align fields. There is no padding
+between the first field and the start of the object.
 
 [`extern(D)`](../spec/attribute.html#linkage)
 structs with no fields of non-zero size (aka *Empty Structs*) have a
@@ -211,6 +250,71 @@ context of their enclosing scope, have an extra field.
 3.  Avoid using empty structs when interfacing with C and C++ code.
 4.  Avoid using empty structs as parameters or arguments to variadic
     functions.
+
+## Bit Field Declarations
+
+A bit field is declared with a
+[*BitfieldDeclarator*](../spec/declaration.html#BitfieldDeclarator). The
+bit field width is specified by the
+[*AssignExpression*](../spec/expression.html#AssignExpression) or
+[*ConditionalExpression*](../spec/expression.html#ConditionalExpression).
+It is evaluated at compile time, and must result in an integer that
+ranges from 0 to the number of bits in the type of the bit field.
+
+Bit fields can have an
+[*Initializer*](../spec/declaration.html#Initializer), which must
+evaluate to a compile-time constant and must fit within the width of the
+bit field.
+
+The type of the bit field must be an integral type, signed or unsigned.
+The values assigned to bit fields must fit into the specified width. The
+bit field is placed into a unit of memory at least as large as needed to
+hold a value of the type of the bit field.
+
+Anonymous bit fields do not have an
+[*Identifier*](../spec/lex.html#Identifier) for them.
+
+A zero width bit field must be anonymous. A zero width bit field causes
+the next bit field to be placed into the next unit.
+
+The address of a bit field cannot be taken.
+`ref`
+declarations cannot be initialized from bit fields. Arrays of bit fields
+are not allowed. Bit fields can only be fields in structs, unions and
+classes. Bit fields must be non-static.
+
+``` d_code
+struct B
+{
+    int x:3 = 2, y:2;
+}
+
+static assert(B.sizeof == 4);
+
+int vaporator(B b)
+{
+    b.x = 4;
+    b.y = 2;
+    return b.x + b.y; // returns 6
+}
+```
+
+**Implementation Defined:** Reading and writing a bit field may cause
+reads and writes of other bit fields in the same unit. Any use of bit
+fields where asynchronous access is possible will produce unreliable
+results.
+
+**Implementation Defined:** the layout of the bit fields is
+implementation defined. In practice, it is expected to be identical to
+that of the associated C compiler, and ImportC.
+
+**Best Practices:** If data portability is desired, use
+[std.bitmanip.bitfields](https://dlang.org/phobos/std_bitmanip.html#bitfields).
+If data compatibility with the associated C compiler is desired, use
+these bit fields. Although not guaranteed, sticking with
+`int` and
+`uint` bit
+fields will yield the most binary compatibility.
 
 ## Plain Old Data
 
@@ -699,7 +803,7 @@ struct S
     this(int i)
     {
         // At this point: j=1, k=2
-        this(6); // delegating constructor call
+        this(6L); // delegating constructor call
         // At this point: j=1, k=6
         j = i;
         // At this point: j=i, k=6
@@ -765,7 +869,9 @@ When an instance of a struct is created, the following steps happen:
 
 ### Constructor Attributes
 
-A constructor qualifier
+A constructor [can be disabled](../spec/attribute.html#disable).
+
+A qualified constructor
 (`const`,
 `immutable` or
 `shared`)
@@ -810,7 +916,7 @@ void main()
 }
 ```
 
-Constructors can be overloaded with different attributes.
+Constructors can be overloaded with different qualifiers.
 
 ``` d_code
 struct S
@@ -1107,7 +1213,7 @@ in the following situations:
 1.  When a variable is explicitly initialized:
 2.  When a parameter is passed by value to a function:
 3.  When a parameter is returned by value from a function and Named
-    Returned Value Optimization (NRVO) cannot be performed:
+    Return Value Optimization (NRVO) cannot be performed:
 
 ### Disabled Copying
 
@@ -1251,8 +1357,9 @@ this(ref return scope inout(S) src) inout
 ```
 
 If the generated copy constructor fails to type check, it will receive
-the `@disable`
-attribute.
+the
+[`@disable`
+attribute](../spec/attribute.html#disable).
 
 ## Struct Move Constructors
 
@@ -1884,8 +1991,16 @@ classes](../spec/class.html#member-functions). Such functions (called
 instance methods) have a hidden
 [`this`
 parameter](../spec/expression.html#this) which is a reference to the
-struct instance. However, an instance method can still be called on an
-rvalue struct instance, even if the method is not const:
+struct instance.
+
+A method can have
+[*MemberFunctionAttributes*](../spec/function.html#MemberFunctionAttributes),
+e.g.
+[`immutable`
+methods](../spec/const3.html#immutable_member_functions).
+
+An instance method can still be called on an rvalue struct instance,
+even if the method is not const:
 
 ``` d_code
 struct S
@@ -2133,9 +2248,7 @@ S t = s;  // t is copy-constructed from s
 t = s;    // t is assigned from s
 ```
 
-Struct assignment
-`t=s` is
-defined to be semantically equivalent to:
+Struct assignment `t = s` is defined to be semantically equivalent to:
 
 ``` d_code
 t.opAssign(s);
@@ -2143,7 +2256,19 @@ t.opAssign(s);
 
 where
 `opAssign` is
-a member function of S:
+a member function of
+`S`.
+
+An identity assignment overload is required for a struct if one or more
+of these conditions hold:
+
+- it has a [destructor](#struct-destructor)
+- it has a [postblit](#struct-postblit)
+- it has a field with an identity assignment overload
+
+If an identity assignment overload is required and does not exist, an
+identity assignment overload function will be automatically generated
+with the following lowering:
 
 ``` d_code
 ref S opAssign(ref S s)
@@ -2154,17 +2279,6 @@ ref S opAssign(ref S s)
     return this;
 }
 ```
-
-An identity assignment overload is required for a struct if one or more
-of these conditions hold:
-
-- it has a [destructor](#struct-destructor)
-- it has a [postblit](#struct-postblit)
-- it has a field with an identity assignment overload
-
-If an identity assignment overload is required and does not exist, an
-identity assignment overload function of the type
-`ref S opAssign(ref S)` will be automatically generated.
 
 A user-defined one can implement the equivalent semantics, but can be
 more efficient.
@@ -2195,8 +2309,10 @@ struct S
 
 Here, `S` has
 a temporary workspace
-`buf[]`. The
-normal postblit will pointlessly free and reallocate it. The custom
+`buf[]`. A
+compiler-generated
+`opAssign`
+would pointlessly free and reallocate it. The custom
 `opAssign`
 will reuse the existing storage.
 
@@ -2422,7 +2538,3 @@ void foo()
 [`.init` is
 not the same as default
 construction](../spec/property.html#init-vs-construction).
-
-## Unions and Special Member Functions
-
-Unions may not have postblits, destructors, or invariants.

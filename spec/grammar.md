@@ -61,8 +61,7 @@ pages for semantic details.
 ``` bnf
 Module:
     ModuleDeclaration
-    ModuleDeclaration DeclDefs
-    DeclDefs
+    ModuleDeclarationopt DeclDefs
 
 DeclDefs:
     DeclDef
@@ -70,22 +69,26 @@ DeclDefs:
 
 DeclDef:
     AttributeSpecifier
+    AliasAssign
     Declaration
-    Constructor
-    Destructor
-    Postblit
-    Invariant
+    AggregateMember
     UnitTest
-    AliasThis
     StaticConstructor
     StaticDestructor
     SharedStaticConstructor
     SharedStaticDestructor
-    ConditionalDeclaration
     DebugSpecification
     VersionSpecification
     MixinDeclaration
     EmptyDeclaration
+
+AggregateMember:
+    Constructor
+    NewDeclaration
+    Destructor
+    Postblit
+    Invariant
+    AliasThis
 
 EmptyDeclaration:
     ;
@@ -93,7 +96,7 @@ EmptyDeclaration:
 
 ``` bnf
 ModuleDeclaration:
-    ModuleAttributesopt module ModuleFullyQualifiedName ;
+    ModuleAttributesopt module ModuleFullyQualifiedName Editionopt ;
 
 ModuleAttributes:
     ModuleAttribute
@@ -161,7 +164,6 @@ Declaration:
     FuncDeclaration
     VarDeclarations
     AliasDeclaration
-    AliasAssign
     AggregateDeclaration
     EnumDeclaration
     ImportDeclaration
@@ -185,6 +187,7 @@ AggregateDeclaration:
 VarDeclarations:
     StorageClassesopt BasicType TypeSuffixesopt IdentifierInitializers ;
     AutoDeclaration
+    TuplePattern = AssignExpression ;
 
 IdentifierInitializers:
     IdentifierInitializer
@@ -193,6 +196,12 @@ IdentifierInitializers:
 IdentifierInitializer:
     Identifier
     Identifier TemplateParametersopt = Initializer
+    BitfieldDeclarator
+    BitfieldDeclarator = Initializer
+
+BitfieldDeclarator:
+    : AssignExpression
+    Identifier : ConditionalExpression
 
 Declarator:
     TypeSuffixesopt Identifier
@@ -254,6 +263,22 @@ AutoAssignments:
 
 AutoAssignment:
     Identifier TemplateParametersopt = Initializer
+    TuplePattern = AssignExpression
+```
+
+``` bnf
+TuplePattern:
+    ( TuplePatternComponents )
+
+TuplePatternComponents:
+    TuplePatternComponent ,
+    TuplePatternComponent , TuplePatternComponent
+    TuplePatternComponent , TuplePatternComponents
+
+TuplePatternComponent:
+    StorageClassesopt Identifier
+    StorageClassesopt BasicType TypeSuffixesopt Identifier
+    StorageClassesopt TuplePattern
 ```
 
 ``` bnf
@@ -322,6 +347,10 @@ VectorBaseType:
     Type
 
 FundamentalType:
+    void
+    ArithmeticType
+
+ArithmeticType:
     bool
     byte
     ubyte
@@ -345,7 +374,6 @@ FundamentalType:
     cfloat
     cdouble
     creal
-    void
 
 TypeSuffixes:
     TypeSuffix TypeSuffixesopt
@@ -404,7 +432,6 @@ Attribute:
     inout
     override
     ref
-    return
     __rvalue
     scope
     shared
@@ -418,6 +445,7 @@ FunctionAttributeKwd:
 AtAttribute:
     @ disable
     @ __future
+    @ __ctfe
     @ nogc
     @ live
     Property
@@ -800,6 +828,10 @@ FunctionLiteral:
     BlockStatement
     Identifier => AssignExpression
 
+RefOrAutoRef:
+    ref
+    auto ref
+
 BasicTypeWithSuffixes:
     BasicType TypeSuffixesopt
 
@@ -812,10 +844,6 @@ ParameterWithMemberAttributes:
 FunctionLiteralBody:
     => AssignExpression
     SpecifiedFunctionBody
-
-RefOrAutoRef:
-    ref
-    auto ref
 ```
 
 ``` bnf
@@ -841,10 +869,13 @@ ImportExpression:
 
 ``` bnf
 NewExpression:
-    new Type
-    new Type [ AssignExpression ]
-    new Type ( NamedArgumentListopt )
+    new PlacementExpressionopt Type
+    new PlacementExpressionopt Type [ AssignExpression ]
+    new PlacementExpressionopt Type ( NamedArgumentListopt )
     NewAnonClassExpression
+
+PlacementExpression:
+    ( AssignExpression )
 ```
 
 ``` bnf
@@ -1065,6 +1096,7 @@ ForeachType:
     ForeachTypeAttributesopt BasicType Declarator
     ForeachTypeAttributesopt Identifier
     ForeachTypeAttributesopt alias Identifier
+    ForeachTypeAttributesopt ForeachTuplePattern
 
 ForeachTypeAttributes:
     ForeachTypeAttribute
@@ -1078,6 +1110,21 @@ ForeachTypeAttribute:
 
 ForeachAggregate:
     Expression
+```
+
+``` bnf
+ForeachTuplePattern:
+    ( ForeachTupleComponents )
+
+ForeachTupleComponents:
+    ForeachTupleComponent ,
+    ForeachTupleComponent , ForeachTupleComponent
+    ForeachTupleComponent , ForeachTupleComponents
+
+ForeachTupleComponent:
+    ForeachTypeAttributesopt Identifier
+    ForeachTypeAttributesopt BasicType TypeSuffixesopt Identifier
+    ForeachTypeAttributesopt ForeachTuplePattern
 ```
 
 ``` bnf
@@ -1130,7 +1177,7 @@ LastExp:
 
 ``` bnf
 FinalSwitchStatement:
-    final switch ( IfCondition ) ScopeStatement
+    final SwitchStatement
 ```
 
 ``` bnf
@@ -1158,9 +1205,8 @@ GotoStatement:
 
 ``` bnf
 WithStatement:
-    with ( Expression ) ScopeStatement
+    with ( IfCondition ) ScopeStatement
     with ( Symbol ) ScopeStatement
-    with ( TemplateInstance ) ScopeStatement
 ```
 
 ``` bnf
@@ -1240,6 +1286,16 @@ AnonStructDeclaration:
 ```
 
 ``` bnf
+AggregateBody:
+    { DeclDefsopt }
+```
+
+``` bnf
+NewDeclaration:
+    new ( ) ;
+```
+
+``` bnf
 UnionDeclaration:
     union Identifier ;
     union Identifier AggregateBody
@@ -1248,11 +1304,6 @@ UnionDeclaration:
 
 AnonUnionDeclaration:
     union AggregateBody
-```
-
-``` bnf
-AggregateBody:
-    { DeclDefsopt }
 ```
 
 ``` bnf
@@ -1356,7 +1407,7 @@ Invariant:
 
 ``` bnf
 NewAnonClassExpression:
-    new class ConstructorArgsopt AnonBaseClassListopt AggregateBody
+    new PlacementExpressionopt class ConstructorArgsopt AnonBaseClassListopt AggregateBody
 
 ConstructorArgs:
     ( NamedArgumentListopt )
@@ -1460,6 +1511,8 @@ Parameter:
     ParameterDeclaration ...
     ParameterDeclaration = AssignExpression
     ParameterDeclaration = AssignExpression ...
+    ParameterAttributesopt ParameterTuplePattern
+    ParameterAttributesopt ParameterTuplePattern = AssignExpression
 
 ParameterDeclaration:
     ParameterAttributesopt BasicType Declarator
@@ -1512,7 +1565,7 @@ MemberFunctionAttribute:
     const
     immutable
     inout
-    return
+    return refopt
     scope
     shared
     FunctionAttribute
@@ -1580,6 +1633,21 @@ OutStatement:
 ```
 
 ``` bnf
+ParameterTuplePattern:
+    ( ParameterTupleComponents )
+
+ParameterTupleComponents:
+    ParameterTupleComponent ,
+    ParameterTupleComponent , ParameterTupleComponent
+    ParameterTupleComponent , ParameterTupleComponents
+
+ParameterTupleComponent:
+    ParameterAttributesopt Identifier
+    ParameterAttributesopt BasicType TypeSuffixesopt Identifier
+    ParameterAttributesopt ParameterTuplePattern
+```
+
+``` bnf
 MainFunction:
     MainReturnDecl main() FunctionBody
     MainReturnDecl main(string[] Identifier) FunctionBody
@@ -1641,6 +1709,7 @@ TemplateSingleArgument:
     null
     this
     SpecialKeyword
+    Vector
 ```
 
 ``` bnf
@@ -1844,6 +1913,7 @@ TraitsExpression:
 TraitsKeyword:
     isAbstractClass
     isArithmetic
+    isOverlapped
     isAssociativeArray
     isFinalClass
     isPOD
@@ -1876,10 +1946,12 @@ TraitsKeyword:
     hasCopyConstructor
     hasMoveConstructor
     hasPostblit
+    needsDestruction
     identifier
     fullyQualifiedName
     getAliasThis
     getAttributes
+    isBitfield
     getBitfieldOffset
     getBitfieldWidth
     getFunctionAttributes
@@ -1909,7 +1981,6 @@ TraitsKeyword:
     toType
     initSymbol
     parameters
-    fullyQualifiedName
 
 TraitsArguments:
     TraitsArgument
@@ -2719,4 +2790,11 @@ EnumDeclaration:
 
 EnumBaseType:
     Type
+```
+
+## Editions
+
+``` bnf
+Edition:
+    DecimalInteger
 ```

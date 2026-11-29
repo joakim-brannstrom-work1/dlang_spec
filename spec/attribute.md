@@ -25,7 +25,6 @@ Attribute:
     inout
     override
     ref
-    return
     __rvalue
     scope
     shared
@@ -39,6 +38,7 @@ FunctionAttributeKwd:
 AtAttribute:
     @ disable
     @ __future
+    @ __ctfe
     @ nogc
     @ live
     Property
@@ -456,6 +456,32 @@ See
 [DIP1007](https://github.com/dlang/DIPs/blob/master/DIPs/accepted/DIP1007.md)
 for details.
 
+## `@__ctfe` attribute
+
+The
+`@__ctfe`
+attribute ensures a function is only called with CTFE, disabling object
+code generation. It will bypass any restrictions on code generation
+sourced from command-line flags. An
+`@__ctfe`
+function cannot be called in a runtime context, and taking its address
+at runtime is an error:
+
+``` d_code
+int add(int a) @__ctfe => a + 2;
+
+void main()
+{
+    static int w = add(1); // OK
+    int x = add(1); // Error: function marked with @__ctfe cannot be called at runtime
+    auto fp = &add; // Error: cannot take address of function marked with @__ctfe
+}
+```
+
+**Note:** Virtual methods cannot be marked as
+`@__ctfe`
+due to interactions with inheritance.
+
 ## Visibility Attributes
 
 ``` bnf
@@ -686,32 +712,50 @@ is disallowed in
 
 ### `synchronized` Attribute
 
-See [Synchronized Classes](../spec/class.html#synchronized-classes).
+See [Synchronized Methods](../spec/class.html#synchronized-methods).
 
 ## `@disable` Attribute
 
-A reference to a declaration marked with the
+The following declarations can be disabled using the
 `@disable`
-attribute causes a compile time error. This can be used to explicitly
-disallow certain operations or overloads at compile time rather than
-relying on generating a runtime error.
+attribute:
+
+- A function, [*Constructor*](../spec/class.html#Constructor) or
+  [*NewDeclaration*](../spec/struct.html#NewDeclaration)
+- A variable, manifest constant or
+  [*EnumMember*](../spec/enum.html#EnumMember)
+
+Use of a disabled declaration will cause a compile time error.
+
+**Best Practices:** Use
+`@disable` to
+explicitly disallow certain operations or overloads at compile time,
+rather than relying on a function generating a runtime error.
 
 ``` d_code
 @disable int x;
 @disable void foo();
+void foo(int);
 
 void main()
 {
     x++;   // error, x is disabled
     foo(); // error, foo is disabled
+    foo(5); // OK, not disabled
 }
 ```
 
-[`@disable this();`](../spec/struct.html#disable_default_construction) inside
-a struct disallows default construction.
+A user-defined type cannot be disabled, though a constructor can be. In
+particular:
 
-[Disabling a struct copy constructor](../spec/struct.html#disable-copy)
-makes the struct not copyable.
+- [`@disable this();`](../spec/struct.html#disable_default_construction)
+  inside a struct disallows default construction.
+- [Disabling a struct copy
+  constructor](../spec/struct.html#disable-copy) makes the struct not
+  copyable.
+- [Disabling a struct move
+  constructor](../spec/struct.html#disable-move) makes the struct not
+  movable.
 
 ## `@safe`, `@trusted`, and `@system` Attributes
 
@@ -777,7 +821,7 @@ Storage Class](../spec/declaration.html#ref-storage).
 ## `static` Attribute
 
 The `static`
-attribute applies to types, functions and data.
+attribute applies to types, functions and variables.
 `static` is
 ignored when applied to other declarations.
 
@@ -1061,6 +1105,20 @@ struct S
 }
 ```
 
+``` d_code
+@safe int[] foo() {
+    int[3] arr = [1,2,3];
+    int[] slice = arr[]; // slice picks up scope attribute
+    return slice;        // error, returning scope variable `slice` is not allowed
+}
+
+int[] slice;
+@safe void abc() {
+    int[3] arr = [1,2,3];
+    slice = arr[]; // error, assigning address of variable `arr` to `slice` with longer lifetime
+}
+```
+
 [Scope Parameters](../spec/function.html#scope-parameters) are treated
 the same as scope local variables, except that returning them is allowed
 when the function has [Function Attribute
@@ -1209,7 +1267,7 @@ UserDefinedAttribute:
     @ TemplateInstance ( NamedArgumentListopt )
 ```
 
-User-Defined Attributes (UDA) are compile-time annotations that can be
+User-Defined Attributes (UDAs) are compile-time annotations that can be
 attached to a declaration. These attributes can then be queried,
 extracted, and manipulated at compile time. There is no runtime
 component to them.

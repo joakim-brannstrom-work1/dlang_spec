@@ -1,21 +1,25 @@
-# Garbage Collection
+# Automatic Memory Management
 
-D is a systems programming language with support for garbage collection.
-Usually it is not necessary to free memory explicitly. Just allocate as
-needed, and the garbage collector will periodically return all unused
-memory to the pool of available memory.
+<img src="../images/MemoryLeak.png" data-border="0" data-align="right"
+width="300" height="347" alt="Memory Leak" />
 
-D also provides the mechanisms to write code where the garbage collector
-is **not involved**. More information is provided below.
+D is a systems programming language with support for optional automatic
+memory mangagement. Usually it is not necessary to free memory
+explicitly. Just allocate as needed, and the automatic memory manager's
+*collector* will periodically return all unused memory to the pool of
+available memory.
+
+D also provides the mechanisms to write code where automatic memory
+mangagement is **not involved**. More information is provided below.
 
 Programmers accustomed to explicitly managing memory allocation and
 deallocation will likely be skeptical of the benefits and efficacy of
-garbage collection. Experience both with new projects written with
-garbage collection in mind, and converting existing projects to garbage
-collection shows that:
+automatic memory management. Experience both with new projects written
+with automatic memory management in mind, and converting existing
+projects to automatic memory management shows that:
 
-- Garbage collected programs are often faster. This is counterintuitive,
-  but the reasons are:
+- Programs using automatic memory management are often faster. This is
+  counterintuitive, but the reasons are:
 
   - Reference counting is a common solution to solve explicit memory
     allocation problems. The code to implement the increment and
@@ -24,76 +28,79 @@ collection shows that:
     speed. (Reference counting methods are not a general solution
     anyway, as circular references never get deleted.)
   - Destructors are used to deallocate resources acquired by an object.
-    For most classes, this resource is allocated memory. With garbage
-    collection, most destructors then become empty and can be discarded
-    entirely.
+    For most classes, this resource is allocated memory. With automatic
+    memory management, most destructors then become empty and can be
+    discarded entirely.
   - All those destructors freeing memory can become significant when
     objects are allocated on the stack. For each one, some mechanism
     must be established so that if an exception happens, the destructors
     all get called in each frame to release any memory they hold. If the
     destructors become irrelevant, then there's no need to set up
     special stack frames to handle exceptions, and the code runs faster.
-  - Garbage collection kicks in only when memory gets tight. When memory
-    is not tight, the program runs at full speed and does not spend any
-    time tracing and freeing memory.
-  - Garbage collected programs do not suffer from gradual deterioration
-    due to an accumulation of memory leaks.
-- Garbage collectors reclaim unused memory, therefore they do not suffer
-  from "memory leaks" which can cause long running applications to
-  gradually consume more and more memory until they bring down the
-  system. GC programs have longer term stability.
-- Garbage collected programs have fewer hard-to-find pointer bugs. This
-  is because there are no dangling references to freed memory. There is
-  no code to explicitly manage memory, hence no bugs in such code.
-- Garbage collected programs are faster to develop and debug, because
-  there's no need for developing, debugging, testing, or maintaining the
-  explicit deallocation code.
+  - Collection kicks in only when memory gets tight. When memory is not
+    tight, the program runs at full speed and does not spend any time
+    tracing and freeing memory.
+  - Programs using automatic memory management do not suffer from
+    gradual deterioration due to an accumulation of memory leaks.
+- Automatic memory management's collector reclaims unused memory,
+  therefore it does not suffer from "memory leaks" which can cause long
+  running applications to gradually consume more and more memory until
+  they bring down the system. Automatic memory management programs have
+  longer term stability.
+- Programs using automatic memory management have fewer hard-to-find
+  pointer bugs. This is because there are no dangling references to
+  freed memory. There is no code to explicitly manage memory, hence no
+  bugs in such code.
+- Programs using automatic memory management are faster to develop and
+  debug, because there's no need for developing, debugging, testing, or
+  maintaining the explicit deallocation code.
 
-Garbage collection is not a panacea. There are some downsides:
+Automatic memory management is not a panacea. There are some downsides:
 
-- It is not always obvious when the GC allocates memory, which in turn
-  can trigger a collection, so the program can pause unexpectedly.
+- It is not always obvious when the automatic memory manager allocates
+  memory, which in turn can trigger a collection, so the program can
+  pause unexpectedly.
 - The time it takes for a collection to complete is not bounded. While
   in practice it is very quick, this cannot normally be guaranteed.
 - Normally, all threads other than the collector thread must be halted
   while the collection is in progress.
-- Garbage collectors can keep around some memory that an explicit
+- Automatic memory managers can keep around some memory that an explicit
   deallocator would not.
-- Garbage collection should be implemented as a basic operating system
-  kernel service. But since it is not, garbage collecting programs must
-  carry around with them the garbage collection implementation. While
-  this can be a shared library, it is still there.
+- Automatic memory managing programs must carry around with them the
+  collector implementation. While this can be a shared library, it is
+  still there.
 
 These constraints are addressed by techniques outlined in [Memory
 Management](https://wiki.dlang.org/Memory_Management), including the
-mechanisms provided by D to control allocations outside the GC heap.
+mechanisms provided by D to control allocations outside the collector
+heap.
 
 There is currently work in progress to make the runtime library free of
-GC heap allocations, to allow its use in scenarios where the use of GC
-infrastructure is not possible.
+automatic heap allocations, to allow its use in scenarios where the use
+of automatic memory management infrastructure is not possible.
 
-## How Garbage Collection Works
+## How Automatic Memory Management Works
 
-The GC works by:
+It works by:
 
 1.  Stopping all other threads than the thread currently trying to
-    allocate GC memory.
-2.  ‘Hijacking’ the current thread for GC work.
-3.  Scanning all ‘root’ memory ranges for pointers into GC allocated
+    allocate memory.
+2.  ‘Hijacking’ the current thread for collection work.
+3.  Scanning all ‘root’ memory ranges for pointers into allocated
     memory.
 4.  Recursively scanning all allocated memory pointed to by roots
-    looking for more pointers into GC allocated memory.
-5.  Freeing all GC allocated memory that has no active pointers to it
-    and do not need destructors to run.
+    looking for more pointers into allocated memory.
+5.  Freeing all allocated memory that has no active pointers to it and
+    do not need destructors to run.
 6.  Queueing all unreachable memory that needs destructors to run.
 7.  Resuming all other threads.
 8.  Running destructors for all queued memory.
 9.  Freeing any remaining unreachable memory.
 10. Returning the current thread to whatever work it was doing.
 
-## Interfacing Garbage Collected Objects With Foreign Code
+## Interfacing Automatic Memory Management Allocated Objects With Foreign Code
 
-The garbage collector looks for roots in:
+The collector looks for roots in:
 
 1.  the static data segment
 2.  the stacks and register contents of each thread
@@ -113,18 +120,18 @@ To avoid this from happening, either
 - reallocate and copy the object using the foreign code's storage
   allocator or using the C runtime library's malloc/free.
 
-## Pointers and the Garbage Collector
+## Pointers and the Automatic Memory Management Collector
 
 Pointers in D can be broadly divided into two categories: Those that
-point to garbage collected memory, and those that do not. Examples of
-the latter are pointers created by calls to C's malloc(), pointers
-received from C library routines, pointers to static data, pointers to
-objects on the stack, etc. For those pointers, anything that is legal in
-C can be done with them.
+point to collector memory, and those that do not. Examples of the latter
+are pointers created by calls to C's malloc(), pointers received from C
+library routines, pointers to static data, pointers to objects on the
+stack, etc. For those pointers, anything that is legal in C can be done
+with them.
 
-For garbage collected pointers and references, however, there are some
+For collector pointers and references, however, there are some
 restrictions. These restrictions are minor, but they are intended to
-enable the maximum flexibility in garbage collector design.
+enable the maximum flexibility in collector design.
 
 **Undefined Behavior:**
 
@@ -142,8 +149,8 @@ enable the maximum flexibility in garbage collector design.
   int x = cast(int)p;   // error: undefined behavior
   ```
 
-  The garbage collector does not scan non-pointer fields for GC
-  pointers.
+  The collector does not scan non-pointer fields for pointers into
+  allocated memory.
 
 - Do not take advantage of alignment of pointers to store bit flags in
   the low order bits:
@@ -152,14 +159,14 @@ enable the maximum flexibility in garbage collector design.
   p = cast(void*)(cast(int)p | 1);  // error: undefined behavior
   ```
 
-- Do not store into pointers values that may point into the garbage
-  collected heap:
+- Do not store into pointers values that may point into the collector's
+  heap:
 
   ``` d_code
   p = cast(void*)12345678;   // error: undefined behavior
   ```
 
-  A copying garbage collector may change this value.
+  A copying collector may change this value.
 
 - Do not store magic values into pointers, other than
   `null`.
@@ -167,7 +174,7 @@ enable the maximum flexibility in garbage collector design.
 - Do not write pointer values out to disk and read them back in again.
 
 - Do not use pointer values to compute a hash function. A copying
-  garbage collector can arbitrarily move objects around in memory, thus
+  collector can arbitrarily move objects around in memory, thus
   invalidating the computed hash value.
 
 - Do not depend on the ordering of pointers:
@@ -177,11 +184,11 @@ enable the maximum flexibility in garbage collector design.
       ...
   ```
 
-  since, again, the garbage collector can move objects around in memory.
+  since, again, the collector can move objects around in memory.
 
 - Do not add or subtract an offset to a pointer such that the result
-  points outside of the bounds of the garbage collected object
-  originally allocated.
+  points outside of the bounds of the collected object originally
+  allocated.
 
   ``` d_code
   char* p = new char[10];
@@ -190,8 +197,8 @@ enable the maximum flexibility in garbage collector design.
   q = p - 1;       // error: undefined behavior
   ```
 
-- Do not misalign pointers if those pointers may point into the GC heap,
-  such as:
+- Do not misalign pointers if those pointers may point into the
+  collector heap, such as:
 
   ``` d_code
   struct Foo
@@ -203,12 +210,13 @@ enable the maximum flexibility in garbage collector design.
   ```
 
   Misaligned pointers may be used if the underlying hardware supports
-  them **and** the pointer is never used to point into the GC heap.
+  them **and** the pointer is never used to point into the collector
+  heap.
 
 - Do not use byte-by-byte memory copies to copy pointer values. This may
   result in intermediate conditions where there is not a valid pointer,
-  and if the GC pauses the thread in such a condition, it can corrupt
-  memory. Most implementations of
+  and if the collector pauses the thread in such a condition, it can
+  corrupt memory. Most implementations of
   `memcpy()`
   will work since the internal implementation of it does the copy in
   aligned chunks greater than or equal to the pointer size, but since
@@ -229,8 +237,8 @@ Things that are reliable and can be done:
   union U { void* ptr; int value }
   ```
 
-- A pointer to the start of a garbage collected object need not be
-  maintained if a pointer to the interior of the object exists.
+- A pointer to the start of a collector object need not be maintained if
+  a pointer to the interior of the object exists.
 
   ``` d_code
   char[] p = new char[10];
@@ -241,35 +249,34 @@ Things that are reliable and can be done:
 
 One can avoid using pointers anyway for most tasks. D provides features
 rendering most explicit pointer uses obsolete, such as reference
-objects, dynamic arrays, and garbage collection. Pointers are provided
-in order to interface successfully with C APIs and for some low level
-work.
+objects, dynamic arrays, and automatic memory management. Pointers are
+provided in order to interface successfully with C APIs and for some low
+level work.
 
-## Working with the Garbage Collector
+## Working with the Collector
 
-Garbage collection doesn't solve every memory deallocation problem. For
-example, if a pointer to a large data structure is kept, the garbage
-collector cannot reclaim it, even if it is never referred to again. To
-eliminate this problem, it is good practice to set a reference or
+Automatic memory allocation doesn't solve every memory deallocation
+problem. For example, if a pointer to a large data structure is kept,
+the collector cannot reclaim it, even if it is never referred to again.
+To eliminate this problem, it is good practice to set a reference or
 pointer to an object to null when no longer needed.
 
 This advice applies only to static references or references embedded
 inside other objects. There is not much point for such stored on the
 stack to be nulled because new stack frames are initialized anyway.
 
-## Object Pinning and a Moving Garbage Collector
+## Object Pinning and a Moving Collector
 
-Although D does not currently use a moving garbage collector, by
-following the rules listed above one can be implemented. No special
-action is required to pin objects. A moving collector will only move
-objects for which there are no ambiguous references, and for which it
-can update those references. All other objects will be automatically
-pinned.
+Although D does not currently use a moving collector, by following the
+rules listed above one can be implemented. No special action is required
+to pin objects. A moving collector will only move objects for which
+there are no ambiguous references, and for which it can update those
+references. All other objects will be automatically pinned.
 
-## D Operations That Involve the Garbage Collector
+## D Operations That Involve the Collector
 
-Some sections of code may need to avoid using the garbage collector. The
-following constructs may allocate memory using the garbage collector:
+Some sections of code may need to avoid using the collector. The
+following constructs may allocate memory using the collector:
 
 - [*NewExpression*](../spec/expression.html#NewExpression)
 - Array appending
@@ -288,13 +295,13 @@ following constructs may allocate memory using the garbage collector:
 There is a
 [`@nogc`
 function attribute](../spec/function.html#nogc-functions) which will
-error at compile-time if any construct is used which would make a GC
-allocation.
+error at compile-time if any construct is used which would make a
+collector allocation.
 
-## Configuring the Garbage Collector
+## Configuring the Collector
 
-Since version 2.067, The garbage collector can now be configured through
-the command line, the environment or by options embedded into the
+Since version 2.067, The collector can now be configured through the
+command line, the environment or by options embedded into the
 executable.
 
 By default, GC options can only be passed on the command line of the
@@ -308,8 +315,8 @@ Available GC options are:
 
 - disable:0\|1 - start disabled
 - profile:0\|1 - enable profiling with summary when terminating program
-- gc:conservative\|precise\|manual - select GC implementation (default =
-  conservative)
+- gc:conservative\|precise\|manual - select collector implementation
+  (default = conservative)
 - initReserve:N - initial memory to reserve in MB
 - minPoolSize:N - initial and minimum pool size in MB
 - maxPoolSize:N - maximum pool size in MB
@@ -364,15 +371,15 @@ through the environment or embedded in the executable.
 
 Selecting
 `precise` as
-the garbage collector via the options above means type information will
-be used to identify actual or possible pointers or references within
-heap allocated data objects. Non-pointer data will not be interpreted as
-a reference to other memory as a "false pointer". The collector has to
+the collector via the options above means type information will be used
+to identify actual or possible pointers or references within heap
+allocated data objects. Non-pointer data will not be interpreted as a
+reference to other memory as a "false pointer". The collector has to
 make pessimistic assumptions if a memory slot can contain both a pointer
 or an integer value, it will still be scanned (e.g. in a
 `union`).
 
-To use the GC memory functions from
+To use the collector memory functions from
 `core.memory`
 for data with a mixture of pointers and non-pointer data, pass the
 TypeInfo of the allocated struct, class, or type as the optional
@@ -409,8 +416,8 @@ from scanning, too, as they can only point to preallocated memory.
 
 Precise scanning can be enabled with the D runtime option "scanDataSeg".
 Possible option values are "conservative" (default) and "precise". As
-with the GC options, it can be specified on the command line, in the
-environment or embedded into the executable, e.g.
+with the collector options, it can be specified on the command line, in
+the environment or embedded into the executable, e.g.
 
 ``` d_code
 extern(C) __gshared string[] rt_options = [ "scanDataSeg=precise" ];
@@ -454,12 +461,11 @@ See also: [void arrays](../spec/arrays.html#void_arrays).
 
 ## Parallel marking
 
-By default the garbage collector uses all available CPU cores to mark
-the heap.
+By default the collector uses all available CPU cores to mark the heap.
 
 This might affect your application if it has threads that are not
 suspended during the mark phase of the collection. Configure the number
-of additional threads used for marking by GC option
+of additional threads used for marking by collector option
 `parallel`,
 e.g. by passing
 `--DRT-gcopt=parallel:2`
@@ -470,11 +476,11 @@ The number of threads actually created is limited to
 A value of `0`
 disables parallel marking completely.
 
-## Adding your own Garbage Collector
+## Adding your own Collector
 
-GC implementations are added to a registry that allows to supply more
-implementations by just linking them into the binary. To do so add a
-function that is executed before the D runtime initialization using
+Collector implementations are added to a registry that allows to supply
+more implementations by just linking them into the binary. To do so add
+a function that is executed before the D runtime initialization using
 `pragma(crt_constructor)`:
 
 ``` d_code
@@ -494,12 +500,12 @@ GC createMyGC()
 class MyGC : GC { /*...*/ }
 ```
 
-\[The GC modules defining the interface (gc.interface) and registration
-(gc.registry) are currently not public and are subject to change from
-version to version. Add an import search path to the druntime/src path
-to compile the example.\]
+\[The collector modules defining the interface (gc.interface) and
+registration (gc.registry) are currently not public and are subject to
+change from version to version. Add an import search path to the
+druntime/src path to compile the example.\]
 
-The new GC is added to the list of available garbage collectors that can
+The new collector is added to the list of available collectors that can
 be selected via the usual configuration options, e.g. by embedding
 `rt_options`
 into the binary:
@@ -511,8 +517,8 @@ extern (C) __gshared string[] rt_options = ["gcopt=gc:mygc"];
 The standard GC implementation from a statically linked binary can be
 removed by redefining the function
 `extern(C) void* register_default_gcs()`. If no custom garbage collector has been
-registered all attempts to allocate GC managed memory will terminate the
-application with an appropriate message.
+registered all attempts to allocate collector managed memory will
+terminate the application with an appropriate message.
 
 ## References
 

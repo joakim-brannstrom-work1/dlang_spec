@@ -13,7 +13,7 @@ import sys
 # Div classes whose WHOLE block is junk (dropped with content)
 DROP_CLASSES = ("blankline", "page-contents quickindex", "page-contents-header")
 # Div classes whose wrapper is junk but content is kept
-UNWRAP_CLASSES = ("runnable-examples", "spec-boxes", "panel", "keyval", "val")
+UNWRAP_CLASSES = ("runnable-examples", "spec-boxes", "note", "panel", "keyval", "val")
 
 
 def div_class(line):

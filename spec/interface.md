@@ -2,8 +2,8 @@
 
 ## Interface Declarations
 
-An *Interface* describes a list of functions that a class which inherits
-from the interface must implement.
+An *interface* describes a list of functions that a class [inheriting
+from](../spec/class.html#super_class) the interface must implement.
 
 ``` bnf
 InterfaceDeclaration:
@@ -15,9 +15,7 @@ BaseInterfaceList:
     : Interfaces
 ```
 
-**Implementation Defined:**
-
-Specialized interfaces may be supported:
+**Implementation Defined:** Specialized interfaces may be supported:
 
 1.  [*COM Interfaces*](#com-interfaces) are binary compatible with
     COM/OLE/ActiveX objects for Windows.
@@ -26,11 +24,12 @@ Specialized interfaces may be supported:
 3.  [Objective-C Interfaces](objc_interface.html#protocols) are binary
     compatible with Objective-C protocols.
 
-A class that implements an interface can be implicitly converted to a
-reference to that interface.
+A class that inherits from an interface can be implicitly converted to
+that interface type.
 
-Interfaces cannot derive from classes; only from other interfaces.
-Classes cannot derive from an interface multiple times.
+Interfaces cannot derive from classes; only from other interfaces. An
+interface instance implicitly converts to any inherited interfaces. A
+class cannot derive from an interface multiple times.
 
 ``` d_code
 interface I
@@ -43,7 +42,7 @@ class A : I, I  // error, duplicate interface
 }
 ```
 
-An instance of an interface cannot be created.
+An instance of an interface cannot be created directly:
 
 ``` d_code
 interface I
@@ -56,10 +55,16 @@ interface I
 I iface = new I();  // error, cannot create instance of interface
 ```
 
+An interface instance can be cast to
+[`Object`](../phobos/object.html#.Object), or
+[dynamically cast](../spec/expression.html#cast_class) to another class
+type.
+
 ### Interface Method Bodies
 
 Virtual interface member functions do not have implementations.
-Interfaces are expected to implement static or final functions.
+Interfaces can implement [static](../spec/attribute.html#static) or
+[final](../spec/function.html#final) functions.
 
 ``` d_code
 interface I
@@ -163,7 +168,7 @@ class A : I
     int foo() { return 1; }
 }
 
-class B : A, I
+class B : A, I // reimplement I
 {
     override int foo() { return 2; }
 }

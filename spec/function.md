@@ -42,6 +42,8 @@ Parameter:
     ParameterDeclaration ...
     ParameterDeclaration = AssignExpression
     ParameterDeclaration = AssignExpression ...
+    ParameterAttributesopt ParameterTuplePattern
+    ParameterAttributesopt ParameterTuplePattern = AssignExpression
 
 ParameterDeclaration:
     ParameterAttributesopt BasicType Declarator
@@ -102,11 +104,40 @@ MemberFunctionAttribute:
     const
     immutable
     inout
-    return
+    return refopt
     scope
     shared
     FunctionAttribute
 ```
+
+*FunctionAttributes* come after function parameters in a
+[*FuncDeclaration*](#FuncDeclaration) or [function
+pointer](#function-pointer-attributes), unlike
+[*Attribute*](../spec/attribute.html#Attribute)s which precede a
+declaration.
+
+A [constructor](../spec/struct.html#constructor-attributes), [member
+function](../spec/struct.html#member-functions),
+[delegate](../spec/type.html#delegates) or [nested
+function](#nested-qualifiers) can have *MemberFunctionAttributes*, which
+extends *FunctionAttributes*.
+
+- Many function/method attributes are valid [declaration
+  attributes](../spec/attribute.html#Attribute). Note that the different
+  attribute positions have different meanings for a
+  [*TypeCtor*](../spec/type.html#TypeCtor) attribute - see [Methods
+  Returning a Qualified
+  Type](../spec/declaration.html#methods-returning-qualified).
+- Some function attributes [can be
+  inferred](#function-attribute-inference).
+- Some function attribute checks are turned off inside a
+  [`debug`
+  statement](../spec/version.html#DebugStatement).
+
+See also:
+
+- [Function Attributes](../spec/attribute.html#function-attributes)
+- [OOP Attributes](../spec/attribute.html#class-attributes)
 
 ### Function Bodies
 
@@ -383,14 +414,65 @@ class, then only the preconditions of one of the function and its
 overridden functions must be satisfied. Overriding functions then
 becomes a process of *loosening* the preconditions.
 
+``` d_code
+class B
+{
+    int i;
+
+    int f() in (i == 5) => 5;
+}
+class C : B
+{
+    override int f() => i; // no `in` contract, `i` can have any value
+}
+
+B b = new B;
+assert(b.i == 0);
+//b.f(); // AssertError, `i == 5` failed
+
+b = new C;
+assert(b.f() == 0); // OK
+```
+
 A function without preconditions means its precondition is always
 satisfied. Therefore if any function in an inheritance hierarchy has no
 preconditions, then any preconditions on functions overriding it have no
 meaningful effect.
 
-Conversely, all of the postconditions of the function and its overridden
-functions must to be satisfied. Adding overriding functions then becomes
-a processes of *tightening* the postconditions.
+``` d_code
+class C : Object
+{
+    int x;
+
+    override string toString()
+    in (x > 0) // Error, Object.toString has no `in` contract
+    {
+        return "";
+    }
+}
+```
+
+Conversely, all the postconditions of the function and its overridden
+functions must be satisfied. Overriding functions then becomes a process
+of *tightening* the postconditions.
+
+``` d_code
+class B
+{
+    int i;
+
+    int f() out (; i > 5) => i;
+}
+class C : B
+{
+    override int f() out (; i < 10) => i;
+}
+
+B b = new C;
+b.f(); // AssertError, `i > 5` failed
+b.i = 10;
+b.f(); // AssertError, `i < 10` failed
+```
 
 ## Function Return Values
 
@@ -465,8 +547,8 @@ pure int foo(int i)
 ```
 
 A pure function can override an impure function, but cannot be
-overridden by an impure function. I.e. it is covariant with an impure
-function.
+overridden by an impure function. I.e. it is
+[covariant](../spec/type.html#covariance) with an impure function.
 
 ### Strong vs Weak Purity
 
@@ -532,14 +614,19 @@ pure int foo(int i)
 }
 ```
 
-#### Nested Functions
+### Nested Functions
 
 [Nested functions](#nested) inside a pure function are implicitly marked
 as pure.
 
+A non-static pure nested function can access (and sometimes mutate) data
+through its context pointer:
+
 ``` d_code
-pure int foo(int x, immutable int y)
+pure int foo()
 {
+    int x = 5;
+
     int bar()
     // implicitly marked as pure, to be "weakly pure"
     // since hidden context pointer to foo stack context is mutable
@@ -550,19 +637,17 @@ pure int foo(int x, immutable int y)
     }
     pragma(msg, typeof(&bar));  // int delegate() pure
 
-    int baz() immutable
-    // qualifies hidden context pointer with immutable,
-    // and has no other parameters, therefore "strongly pure"
-    {
-        //return x; // error, cannot access mutable data
-                    // through the immutable context pointer
-        return y;   // ok
-    }
-
-    // can call pure nested functions
-    return bar() + baz();
+    bar();
+    return x;
 }
+
+static assert(foo() == 10);
 ```
+
+**Note:** [Qualifying](#nested-qualifiers) a nested function as
+`immutable`
+prevents access to mutable data through its context pointer. An
+immutable pure nested function is strongly pure.
 
 ### Pure Factory Functions
 
@@ -664,7 +749,8 @@ Pure destructors do not benefit of special elision.
 Nothrow functions can only throw exceptions derived from
 [`class Error`](https://dlang.org/phobos/object.html#.Error).
 
-Nothrow functions are covariant with throwing ones.
+Nothrow functions are [covariant](../spec/type.html#covariance) with
+throwing ones.
 
 ## Ref Functions
 
@@ -757,18 +843,6 @@ functions](#ref-functions) if all of these apply:
 - Any parameters returned are reference parameters
 - Each returned expression must implicitly convert to an lvalue of the
   deduced return type
-
-  ``` d_code
-  auto ref f1(int x)     { return x; }  // value return
-  auto ref f2()          { return 3; }  // value return
-  auto ref f3(ref int x) { return x; }  // ref return
-  auto ref f4(out int x) { return x; }  // ref return
-  auto ref f5()
-  {
-      static int x;
-      return x; // ref return
-  }
-  ```
 
 The ref-ness of a function is determined from all
 [*ReturnStatement*](../spec/statement.html#ReturnStatement)s in the
@@ -1065,9 +1139,9 @@ can be overridden.
 
 ### Covariance
 
-An overriding function may be covariant with the overridden function. A
-covariant function has a type that is implicitly convertible to the type
-of the overridden function.
+An overriding function may be [covariant](../spec/type.html#covariance)
+with the overridden function. A covariant function has a type that is
+implicitly convertible to the type of the overridden function.
 
 ``` d_code
 class A { }
@@ -1083,6 +1157,8 @@ class Bar : Foo
     // overrides and is covariant with Foo.test()
     override B test() { return null; }
 }
+
+static assert(is(typeof(&Bar.test) : typeof(&Foo.test)));
 ```
 
 ### Calling Base Class Methods
@@ -1404,9 +1480,9 @@ parameter does not need to pass it.
 
 ### Overload Sets
 
-Functions declared at the same scope overload against each other, and
-are called an *Overload Set*. An example of an overload set are
-functions defined at module level:
+An *Overload Set* is the set of functions with the same name declared in
+the same scope that participate in overload resolution. An example of an
+overload set are functions defined at module level:
 
 ``` d_code
 module A;
@@ -1968,7 +2044,9 @@ void uranus()
 Struct non-static methods can be marked with the
 `return`
 attribute to ensure a returned reference will not outlive the struct
-instance.
+instance. This is the same as the
+`return ref`
+method attribute.
 
 ``` d_code
 struct S
@@ -2314,6 +2392,59 @@ int* test(scope int* ptr)
 
 See also: [*User-Defined
 Attributes*](../spec/attribute.html#UserDefinedAttribute)
+
+### Unpacking Parameters
+
+``` bnf
+ParameterTuplePattern:
+    ( ParameterTupleComponents )
+
+ParameterTupleComponents:
+    ParameterTupleComponent ,
+    ParameterTupleComponent , ParameterTupleComponent
+    ParameterTupleComponent , ParameterTupleComponents
+
+ParameterTupleComponent:
+    ParameterAttributesopt Identifier
+    ParameterAttributesopt BasicType TypeSuffixesopt Identifier
+    ParameterAttributesopt ParameterTuplePattern
+```
+
+A [function literal
+template](../spec/expression.html#function-literal-alias) with untyped
+*ParameterTupleComponents* is supported. The corresponding function
+argument will be unpacked into component variables:
+
+``` d_code
+import std.typecons : tuple;
+
+alias dg = ((x, y), z) => writeln(x, " ", y, " ", z);
+dg(tuple(1, 2), 3); // "1 2 3\n"
+```
+
+**Note:** A typed *ParameterTupleComponent* is parsed, but cannot be
+supported without compiler-recognised tuple types.
+
+`((x, y), z) { ... }` is lowered to
+`(__arg0, z) { auto (x, y) = __arg0; ... }`. In general, lowering preserves and
+copies storage classes from the parameter to an [unpacking
+declaration](../spec/declaration.html#unpacking-declarations) in the
+function body.
+
+- The `ref`
+  storage class is copied outwards, e.g.,
+  `((ref a, b), c) { ... }` gets lowered to
+  `(ref __arg0, c) { (ref a, auto b) = __arg0; ... }`.
+- `out` can be
+  applied to the whole parameter, but not to individual components.
+- `auto ref`
+  and `lazy`
+  cannot be applied to an unpacking parameter.
+
+**Note:**
+`out`
+unpacking parameters are not supported by the current implementation,
+but may be added at a future date.
 
 ### Variadic Functions
 
@@ -2715,12 +2846,13 @@ the delegate will not escape the function.
   [`this`
   reference](../spec/expression.html#this), which refers to the object
   for which the function is called.
-- D-style variadic functions have [hidden
-  parameters](#d_style_variadic_functions).
-- Functions with
+- [D-style variadic functions](#d_style_variadic_functions) have hidden
+  parameters.
+- [Nested functions](#nested) have a hidden context pointer parameter.
+- [Member functions with
   `Objective-C`
-  linkage have an additional hidden, unnamed, parameter which is the
-  selector it was called with.
+  linkage](../spec/class.html#objc-member-functions) have a hidden
+  parameter.
 
 ## Ref Scope Return Cases
 
@@ -3074,17 +3206,18 @@ int* foo(return ref int i) { return &i; }
 ref int foo(int* p) { return *p; }
 ```
 
-### Covariance
+### Contravariance
 
-Covariance means a parameter with restrictions can be converted to a
-parameter with fewer restrictions. This is deducible from the
-description of each state.
+[Contravariance](../spec/type.html#covariance) means a function with a
+parameter restriction can be overridden by a function with a
+corresponding parameter with fewer restrictions. This is deducible from
+the description of each state. The following tables show which of the
+attributes can be loosened:
 
-**Note:**
-`ref` is not
-covariant with
-non-`ref`, so
-those entries are omitted from the table for simplicity.
+**Note:** There is no variance between
+`ref` and
+non-`ref`
+types, so those entries are omitted from the table for simplicity.
 
 | **From\To** | **None** | **ReturnScope** | **Scope** |
 |-------------|----------|-----------------|-----------|
@@ -3092,7 +3225,7 @@ those entries are omitted from the table for simplicity.
 | ReturnScope | ✔        | ✔               |           |
 | Scope       | ✔        | ✔               | ✔         |
 
-Covariance
+Non-Ref Contravariance
 
 | **From\To**     | **Ref** | **ReturnRef** | **RefScope** | **ReturnRef-Scope** | **Ref-ReturnScope** |
 |-----------------|---------|---------------|--------------|---------------------|---------------------|
@@ -3102,13 +3235,28 @@ Covariance
 | ReturnRef-Scope |         | ✔             |              | ✔                   |                     |
 | Ref-ReturnScope | ✔       | ✔             |              |                     | ✔                   |
 
-Ref Covariance
+Ref Contravariance
 
 For example,
-`scope`
-matches all non-ref parameters, and
+`scope` can be
+overridden by all non-ref parameters, and
 `ref scope`
-matches all ref parameters.
+can be overridden by all ref parameters:
+
+``` d_code
+// cannot escape parameter
+void f1(scope int*);
+// can escape, but doesn't have to
+void function(int*) fp1 = &f1;
+
+void f2(ref scope int*);
+void function(ref int*) fp2 = &f2;
+
+// cannot return parameter
+ref int f3(ref int);
+// can return parameter, but doesn't have to
+ref int function(ref return int) fp3 = &f3;
+```
 
 ## Local Variables
 
@@ -3151,7 +3299,7 @@ ref double func(int x)
 
 ### Local Static Variables
 
-Local variables in functions declared as
+Local variables declared as
 `static`,
 `shared static` or
 `__gshared`
@@ -3348,6 +3496,32 @@ struct Foo
 
 Nested functions always have the D function linkage type.
 
+### Nested Functions with Method Attributes
+
+A non-static nested function can have
+[*MemberFunctionAttributes*](#MemberFunctionAttributes). Method
+attributes (other than the normal
+[*FunctionAttributes*](#FunctionAttributes)) affect the context pointer:
+
+``` d_code
+void test(int x, immutable int y)
+{
+    int foo() // hidden context pointer is mutable
+    {
+        x = 10;     // can access data in enclosing scope
+                    // through the mutable context pointer
+        return x;
+    }
+
+    int bar() immutable // hidden context pointer is immutable
+    {
+        //return x; // error, cannot access nested data
+                    // through the immutable context pointer
+        return y;   // OK, `y` is immutable
+    }
+}
+```
+
 ### Declaration Order
 
 Unlike module level declarations, declarations within function scope are
@@ -3376,7 +3550,8 @@ Nested functions cannot be overloaded.
 
 ### Function Pointers
 
-A function pointer is declared with the
+A [function pointer](../spec/type.html#function-pointers) is declared
+with the
 `function`
 keyword:
 
@@ -3385,7 +3560,7 @@ void f(int);
 void function(int) fp = &f; // fp is a pointer to a function taking an int
 ```
 
-A function pointer can point to a static nested function:
+A function pointer can point to a static [nested function](#nested):
 
 ``` d_code
 int function() fp;  // fp is a pointer to a function returning an int
@@ -3532,12 +3707,29 @@ void main()
 }
 ```
 
+### Attributes
+
+A function pointer or delegate can have
+[*FunctionAttributes*](#FunctionAttributes) or
+[*MemberFunctionAttributes*](#MemberFunctionAttributes) respectively. A
+function pointer/delegate type implicitly converts to a more-loosely
+qualified type (i.e. when the original type is
+[covariant](../spec/type.html#covariance) with the destination type).
+
+``` d_code
+void function() pure pfp;
+void function() fp = pfp; // OK, impure `fp` can call pure
+pfp = fp; // Error, pure `pfp` cannot call impure
+```
+
 ### Initialization
 
 Function pointers are zero-initialized by default. They can be
 initialized to the address of any function (including a function
 literal). Initialization with the address of a function that requires a
-context pointer is not allowed in @safe functions.
+context pointer is not allowed in
+[`@safe`
+functions](#safe-functions).
 
 **Undefined Behavior:** Calling a function pointer that was set to point
 to a function that requires a context pointer.
@@ -3545,13 +3737,13 @@ to a function that requires a context pointer.
 ``` d_code
 struct S
 {
-    static int sfunc();
+    static int sfunc() @safe;
     int member();   // has hidden `this` reference parameter
 }
 
 @safe void sun()
 {
-    int function() fp = &S.sfunc;
+    int function() @safe fp = &S.sfunc;
     fp(); // Ok
     fp = &S.member; // error
 }
@@ -4007,7 +4199,7 @@ No-GC functions can only use a closure if it is
 `@nogc`
 affects the type of the function. A
 `@nogc`
-function is covariant with a
+function is [covariant](../spec/type.html#covariance) with a
 non-`@nogc`
 function.
 
@@ -4020,10 +4212,10 @@ void foo();
 
 void test()
 {
-    fp = &foo; // ok
+    fp = &foo; // same type
     fp = &bar; // ok, it's covariant
-    gp = &foo; // error, not contravariant
-    gp = &bar; // ok
+    //gp = &foo; // error, not covariant
+    gp = &bar; // same type
 }
 ```
 
@@ -4144,12 +4336,16 @@ functions:
   - Types with invariants
   - Unsafe values
 
+- Cannot use
+  [*RvalueExpression*](../spec/expression.html#RvalueExpression).
+
 **Note:** When indexing or slicing an array, an out of bounds access
 will cause a runtime error.
 
 Functions nested inside safe functions default to being safe functions.
 
-Safe functions are covariant with trusted or system functions.
+Safe functions are [covariant](../spec/type.html#covariance) with
+trusted or system functions.
 
 **Best Practices:** Mark as many functions
 `@safe` as
@@ -4214,9 +4410,9 @@ void main() @safe
 }
 ```
 
-Trusted functions may call safe, trusted, or system functions.
-
-Trusted functions are covariant with safe or system functions.
+- Trusted functions may call safe, trusted, or system functions.
+- Trusted functions are [contravariant](../spec/type.html#covariance)
+  with safe or system functions.
 
 **Best Practices:** Trusted functions should be kept small so that they
 are easier to manually verify.
@@ -4233,9 +4429,9 @@ functions. System functions may be marked with the
 attribute. A function being system does not mean it actually is unsafe,
 it just means that its safety must be manually verified.
 
-System functions are **not** covariant with trusted or safe functions.
-
-System functions can call safe and trusted functions.
+- System functions can call safe and trusted functions.
+- System functions are **not** [covariant](../spec/type.html#covariance)
+  with trusted or safe functions.
 
 **Best Practices:** When in doubt, mark
 `extern (C)`
@@ -4452,7 +4648,8 @@ A class reference is safe when it is
 
 A function pointer is safe when it is
 `null` or it
-refers to a valid function that has the same or a covariant signature.
+refers to a valid function that has the same or a
+[covariant](../spec/type.html#covariance) signature.
 
 A `delegate`
 is safe when:
@@ -4555,10 +4752,13 @@ unless specifically overridden:
 - [`nothrow`](#nothrow-functions)
 - [`@safe`](#safe-functions)
 - [`@nogc`](#nogc-functions)
-- [return ref parameters](#return-ref-parameters)
-- [scope parameters](#scope-parameters)
-- [return scope parameters](#return-scope-parameters)
-- [ref return scope parameters](#ref-return-scope-parameters)
+
+Likewise, the following parameter attributes will be inferred:
+
+- [`return ref`](#return-ref-parameters)
+- [`scope`](#scope-parameters)
+- [`return scope`](#return-scope-parameters)
+- [`ref return scope`](#ref-return-scope-parameters)
 
 Attribute inference is not done for other functions, even if the
 function body is present.

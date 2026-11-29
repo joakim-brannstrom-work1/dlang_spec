@@ -72,13 +72,13 @@ These conform to the target's C ABI struct layout, except:
 
 An object consists of:
 
-| **size**                                                        | **property**                                                             | **contents**                                                                                      |
-|-----------------------------------------------------------------|--------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|
-| *ptrsize*                                                       | `.__vptr`    | pointer to vtable                                                                                 |
-| *ptrsize*                                                       | `.__monitor` | monitor                                                                                           |
-| *ptrsize*...                                                    |                                                                          | vptrs for any interfaces implemented by this class in left to right, most to least derived, order |
-| `...` | `...`          | super's non-static fields and super's interface vptrs, from least to most derived                 |
-| `...` | named fields                                                             | non-static fields                                                                                 |
+| **size**                                                        | **property**                                                             | **contents**                                                                              |
+|-----------------------------------------------------------------|--------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
+| *ptrsize*                                                       | `.__vptr`    | pointer to vtable                                                                         |
+| *ptrsize*                                                       | `.__monitor` | mutex for `synchronized` blocks |
+| `...` | `...`          | super's non-static fields and super's interface vptrs, from least to most derived         |
+| *ptrsize*...                                                    |                                                                          | vptrs for any interfaces implemented by this class in left to right order                 |
+| `...` | named fields                                                             | non-static fields                                                                         |
 
 Class Object Layout
 

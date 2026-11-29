@@ -59,15 +59,15 @@ The *VersionCondition* is satisfied if *Identifier* matches a *version
 identifier*.
 
 The *version identifier* can be set on the command line by the
-`-version`
-switch or in the module itself with a
+[`-version`
+switch](../dmd.html#switch-version) or in the module itself with a
 [*VersionSpecification*](#VersionSpecification), or they can be
 predefined by the compiler.
 
 Version identifiers are in their own unique name space, they do not
-conflict with debug identifiers or other symbols in the module. Version
-identifiers defined in one module have no influence over other imported
-modules.
+conflict with [debug identifiers](#version-specification) or other
+symbols in the module. Version identifiers defined in one module have no
+influence over other imported modules.
 
 ``` d_code
 int k;
@@ -92,10 +92,9 @@ else
 }
 ```
 
-The
-`version(unittest)`
-is satisfied if and only if the code is compiled with unit tests enabled
-(the [*-unittest*](../dmd.html#switch-unittest) option on *dmd*).
+`version (unittest)` is satisfied if and only if the code is compiled with
+unit tests enabled (the [*-unittest*](../dmd.html#switch-unittest)
+option on *dmd*).
 
 ## Version Specification
 
@@ -104,8 +103,9 @@ VersionSpecification:
     version = Identifier ;
 ```
 
-The version specification makes it straightforward to group a set of
-features under one major version, for example:
+A version specification defines a specific version identifier. This
+makes it straightforward to group a set of features under one major
+version, for example:
 
 ``` d_code
 version (ProfessionalEdition)
@@ -125,7 +125,7 @@ version (FeatureB)
 }
 ```
 
-Version identifiers or levels may not be forward referenced:
+Version identifiers may not be forward referenced:
 
 ``` d_code
 version (Foo)
@@ -135,12 +135,15 @@ version (Foo)
 version = Foo;  // error, Foo already used
 ```
 
-*VersionSpecification*s may only appear at module scope.
+*VersionSpecification*s may only appear at module scope, and may not be
+generated with a
+[*MixinExpression*](../spec/expression.html#MixinExpression).
 
-While the debug and version conditions superficially behave the same,
-they are intended for very different purposes. Debug statements are for
-adding debug code that is removed for the release version. Version
-statements are to aid in portability and multiple release versions.
+While the [debug](#debug) and version conditions superficially behave
+the same, they are intended for very different purposes. Debug
+statements are for adding debug code that is removed for the release
+version. Version statements are to aid in portability and multiple
+release versions.
 
 Here's an example of a *full* version as opposed to a *demo* version:
 
@@ -149,7 +152,7 @@ class Foo
 {
     int a, b;
 
-    version(full)
+    version (full)
     {
         int extrafunctionality()
         {
@@ -171,7 +174,7 @@ Various different version builds can be built with a parameter to
 version:
 
 ``` d_code
-version(identifier) // add in version code if version
+version (identifier) // add in version code if version
                          // keyword is identifier
 {
     ... version code ...
@@ -322,6 +325,22 @@ The PlayStation platform
 `PlayStation4`
 
 The PlayStation 4 platform
+
+`WASI`
+
+Any version of the WebAssembly System Interface
+
+`WASIp1`
+
+Preview 1 of the WebAssembly System Interface
+
+`WASIp2`
+
+Preview 2 of the WebAssembly System Interface
+
+`WASIp3`
+
+Preview 3 of the WebAssembly System Interface
 
 `FreeStanding`
 
@@ -576,10 +595,6 @@ The SuperH architecture, 32-bit
 
 The WebAssembly virtual ISA (instruction set architecture), 32-bit
 
-`WASI`
-
-The WebAssembly System Interface
-
 `Xtensa`
 
 The Xtensa Architecture, 32-bit
@@ -811,7 +826,7 @@ Compiler vendor specific versions can be predefined if the trademarked
 vendor identifier prefixes it, as in:
 
 ``` d_code
-version(DigitalMars_funky_extension)
+version (DigitalMars_funky_extension)
 {
     ...
 }
@@ -838,15 +853,14 @@ compiles in its statement body. It is D's way of what in C is done with
 `\#endif`
 pairs.
 
-The `debug`
+The ``debug``
 condition is satisfied when the
-`-debug`
-switch is passed to the compiler.
+[`-debug`
+switch](../dmd.html#switch-debug) is passed to the compiler.
 
-The `debug (`
-*Identifier*
-`)` condition
-is satisfied when the debug identifier matches *Identifier*.
+The
+``debug (``` `*`Identifier`*` ```)``
+condition is satisfied when the debug identifier matches *Identifier*.
 
 ``` d_code
 class Foo
@@ -891,8 +905,8 @@ DebugSpecification:
 ```
 
 Debug identifiers are set either by the command line switch
-`-debug` or by
-a *DebugSpecification*.
+`-debug=`*identifier*
+or by a *DebugSpecification*.
 
 Debug specifications only affect the module they appear in, they do not
 affect any imported modules. Debug identifiers are in their own
@@ -901,19 +915,21 @@ namespace, independent from version identifiers and other symbols.
 It is illegal to forward reference a debug specification:
 
 ``` d_code
-debug(foo) writeln("Foo");
+debug (foo) writeln("Foo");
 debug = foo;    // error, foo used before set
 ```
 
-*DebugSpecification*s may only appear at module scope.
+*DebugSpecification*s may only appear at module scope, and may not be
+generated with a
+[*MixinExpression*](../spec/expression.html#MixinExpression).
 
 Various different debug builds can be built with a parameter to debug:
 
 ``` d_code
-debug(identifier) { } // add in debug code if debug keyword is identifier
+debug (identifier) { } // add in debug code if debug keyword is identifier
 ```
 
-These are presumably set by the command line as and
+These are presumably set on the command line, e.g.
 `-debug=`*identifier*.
 
 ## Static If Condition
@@ -1082,8 +1098,11 @@ void fun()
 }
 ```
 
-`static foreach` supports sequence expansion [like
-`foreach`](../spec/statement.html#foreach_over_tuples).
+`static`
+*AggregateForeach* supports sequence expansion [like
+`foreach`](../spec/statement.html#foreach_over_tuples),
+as well as unpacking
+[*ForeachTuplePattern*](../spec/statement.html#ForeachTuplePattern)s.
 
 ### `break` and `continue`
 

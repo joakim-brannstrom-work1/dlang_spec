@@ -362,10 +362,9 @@ Sometimes it is necessary to perform different operations depending on
 whether a value already exists or needs to be constructed. The
 `update`
 function provides a means to construct a new value via the
-`create`
-delegate or update an existing value via the
-`update`
-delegate. The
+`creator` or
+update an existing value via the
+`updater`. The
 `update`
 operation avoids the need to perform multiple key lookups.
 
@@ -460,27 +459,141 @@ a["1"] = 1;
 assert(b["1"] == 1);
 ```
 
-## Properties
+## Properties and Operations
 
-Properties for associative arrays are:
+| **Name**                                                           | **Description**                                                                                                                                                                                                                                                                                                                                                                                                 |
+|--------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `sizeof` | The size of the reference to the associative array; it is 4 in 32-bit builds and 8 on 64-bit builds.                                                                                                                                                                                                                                                                                                            |
+| `length` | The number of values in the associative array. Unlike for dynamic arrays, it is read-only.                                                                                                                                                                                                                                                                                                                      |
+| [`dup`](../phobos/object.html#.dup)       | Returns `null` if the associative array is `null`; otherwise returns a newly allocated associative array with copies of the keys and values of the associative array.                                                                                                                       |
+| [`rehash`](../phobos/object.html#.rehash)    | Reorganizes the associative array in place so that lookups are more efficient. Calling `rehash` is effective when, for example, the program is done loading up a symbol table and now needs fast lookups in it. Returns a reference to the reorganized array.                                                                                         |
+| [`clear`](../phobos/object.html#.clear)     | Removes all keys and values from an associative array. The array is not rehashed after removal to allow for the existing storage to be reused. This will affect all references to the same instance and is not equivalent to `destroy(aa)` which only sets the current reference to `null`. |
 
-| **Property**                                                                                                                        | **Description**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-|-------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `.sizeof`                                                                 | Returns the size of the reference to the associative array; it is 4 in 32-bit builds and 8 on 64-bit builds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `.length`                                                                 | Returns number of values in the associative array. Unlike for dynamic arrays, it is read-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `.dup`                                                                    | Create a new associative array of the same size and copy the contents of the associative array into it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `.keys`                                                                   | Returns dynamic array, the elements of which are the keys in the associative array.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `.values`                                                                 | Returns dynamic array, the elements of which are the values in the associative array.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `.rehash`                                                                 | Reorganizes the associative array in place so that lookups are more efficient. `rehash` is effective when, for example, the program is done loading up a symbol table and now needs fast lookups in it. Returns a reference to the reorganized array.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `.clear`                                                                  | Removes all remaining keys and values from an associative array. The array is not rehashed after removal, to allow for the existing storage to be reused. This will affect all references to the same instance and is not equivalent to `destroy(aa)` which only sets the current reference to `null`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `.byKey()`                                                                | Returns a forward range suitable for use as a *ForeachAggregate* to a [*ForeachStatement*](../spec/statement.html#ForeachStatement) which will iterate over the keys of the associative array.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `.byValue()`                                                              | Returns a forward range suitable for use as a *ForeachAggregate* to a [*ForeachStatement*](../spec/statement.html#ForeachStatement) which will iterate over the values of the associative array.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `.byKeyValue()`                                                           | Returns a forward range suitable for use as a *ForeachAggregate* to a [*ForeachStatement*](../spec/statement.html#ForeachStatement) which will iterate over key-value pairs of the associative array. The returned pairs are represented by an opaque type with `.key` and `.value` properties for accessing the key and value of the pair, respectively. Note that this is a low-level interface to iterating over the associative array and is not compatible with the [`Tuple`](../phobos/std_typecons.html#.Tuple) type in Phobos. For compatibility with `Tuple`, use [std.array.byPair](../phobos/std_array.html#.byPair) instead. |
-| `.get(Key key, lazy Value defVal)`                                        | Looks up `key`; if it exists returns corresponding value else evaluates and returns `defVal`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `.require(Key key, lazy Value value)`                                     | Looks up `key`; if it exists returns corresponding value else evaluates `value`, adds it to the associative array and returns it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `.update(Key key, Value delegate() create, Value delegate(Value) update)` | Looks up `key`; if it exists applies the `update` delegate else evaluates the `create` delegate and adds it to the associative array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+**Note:** There is no built-in
+`empty`
+property. Phobos provides an implementation of
+`empty` in
+[`std.range.primitives`](../phobos/std_range_primitives.html).
 
-Associative Array Properties
+### Iteration Operations
+
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th class="donthyphenate"><strong>Operation</strong></th>
+<th class="donthyphenate"><strong>Description</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>[`keys`](../phobos/object.html#.keys)</td>
+<td>Returns a newly allocated dynamic array containing copies of the
+keys in the associative array. The order is consistent with `values()` but
+otherwise unspecified.</td>
+</tr>
+<tr class="even">
+<td>[`values`](../phobos/object.html#.values)</td>
+<td>Returns a newly allocated dynamic array containing copies of the
+values in the associative array. The order is consistent with `keys()` but
+otherwise unspecified.</td>
+</tr>
+<tr class="odd">
+<td>[`byKey`](../phobos/object.html#.byKey)</td>
+<td>Returns a [forward range](../phobos/std_range_primitives.html) enumerating the keys by reference. The order is consistent
+with `byValue()` but
+otherwise unspecified.<br />
+<strong>Bug:</strong> The keys are provided as mutable, but mutating
+them is undefined behavior.</td>
+</tr>
+<tr class="even">
+<td>[`byValue`](../phobos/object.html#.byValue)</td>
+<td>Returns a forward range enumerating the values by reference. The
+order is consistent with `byKey()` but
+otherwise unspecified.</td>
+</tr>
+<tr class="odd">
+<td>[`byKeyValue`](../phobos/object.html#.byKeyValue)</td>
+<td>Returns a forward range enumerating opaque objects that provide
+`key` and
+`value`
+properties. These properties return their result by reference. The order
+of elements is unspecified.<br />
+<strong>Bug:</strong> The keys are provided as mutable, but mutating
+them is undefined behavior.</td>
+</tr>
+</tbody>
+</table>
+
+The order of keys and values returned by
+`keys()` and
+`values()` as
+well as
+`byKey()`,
+`byValue()`,
+and
+`byKeyValue()`
+is unspecified, but is guaranteed to be consistent as long as the
+associative array has not been reorganized, e.g. by adding or removing
+keys between the calls. Associating a new value to an existing key does
+not reorganize an associative array. Reorganizing an associative array
+invalidates any input ranges returned by
+`byKey()`,
+`byValue()`,
+and
+`byKeyValue()`.
+
+**Best Practices:**
+
+- Calling
+  `keys()` and
+  `values()`
+  incurs an allocation (unless the associative array is
+  `null` or
+  empty). Use them if you need an independent copy of the keys and/or
+  values; otherwise consider
+  `byKey()`
+  and
+  `byValue()`.
+- Associative arrays support
+  [`foreach`](../spec/statement.html#foreach_over_associative_arrays)
+  directly for value iteration and key-value iteration. Use
+  `ref` on the
+  key and value variables when necessary to avoid unnecessary copies.
+  For iterating the keys only, use key-value iteration and ignore the
+  value. Use
+  `byKey()`,
+  `byValue()`,
+  or
+  `byKeyValue()`
+  for more elaborate cases such as [range
+  algorithms](../phobos/std_algorithm.html).
+
+### Key Lookup Operations
+
+| **Operation**                                                                                                           | **Description**                                                                                                                                                                                                                                                                                                                             |
+|-------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Value [get`](../phobos/object.html#.get)(Key key, lazy Value defVal)                         | If the key exists, returns corresponding value; otherwise evaluates and returns `defVal` without associating it with `key`.                                                                                             |
+| `ref Value [require`](../phobos/object.html#.require)(Key key, lazy Value value)                      | If the key exists, returns corresponding value by reference; otherwise evaluates `value` and associates it with `key` in the associative array, then returns the newly stored value by reference.                       |
+| `void [update`](../phobos/object.html#.update)(Key key, Creator creator, Updater updater)       | If the key exists, it calls `updater` with the corresponding value; if it returns a value, it associates the value with the key. If the key was not found, it invokes `creator` and associates the result with the key. |
+
+The `update`
+operation works with any
+`creator` and
+`updater` that
+is invokable as specified.
+`updater` can
+modify the value in-place if it binds its argument by reference.
+
+**Best Practices:** A
+`void`
+returning
+`updater` with
+a `ref`
+parameter avoids unnecessary copies.
 
 ## Examples
 

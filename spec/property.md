@@ -46,79 +46,42 @@ Examples
 
 Properties for Integral Types
 
+| **Expression**                                                        | **Value**                                                               |
+|-----------------------------------------------------------------------|-------------------------------------------------------------------------|
+| `byte.min`  | yields `-128` |
+| `ubyte.max` | yields `255`  |
+
+Examples
+
+| **Property**                                                            | **Description**                                                                                                                                        |
+|-------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `.infinity`   | infinity value                                                                                                                                         |
+| `.nan`        | NaN - [Not a Number](https://en.wikipedia.org/wiki/NaN) value (other NaN values can be produced)                                                       |
+| `.dig`        | number of decimal digits of precision                                                                                                                  |
+| `.epsilon`    | smallest increment to the value 1                                                                                                                      |
+| `.mant_dig`   | number of bits in mantissa                                                                                                                             |
+| `.max_10_exp` | maximum int value such that 10<sup>`max_10_exp`</sup> is representable                       |
+| `.max_exp`    | maximum int value such that 2<sup>`max_exp-1`</sup> is representable                         |
+| `.min_10_exp` | minimum int value such that 10<sup>`min_10_exp`</sup> is representable as a normalized value |
+| `.min_exp`    | minimum int value such that 2<sup>`min_exp-1`</sup> is representable as a normalized value   |
+| `.max`        | largest representable value that's not infinity                                                                                                        |
+| `.min_normal` | smallest representable normalized value that's not 0                                                                                                   |
+
 Properties for Floating Point Types
-
-**Property**
-
-**Description**
-
-`.infinity`
-
-infinity value
-
-`.nan`
-
-NaN - [Not a Number](https://en.wikipedia.org/wiki/NaN) value (other NaN
-values can be produced)
-
-`.dig`
-
-number of decimal digits of precision
-
-`.epsilon`
-
-smallest increment to the value 1
-
-`.mant_dig`
-
-number of bits in mantissa
-
-`.max_10_exp`
-
-maximum int value such that
-10<sup>`max_10_exp`</sup>
-is representable
-
-`.max_exp`
-
-maximum int value such that
-2<sup>`max_exp-1`</sup>
-is representable
-
-`.min_10_exp`
-
-minimum int value such that
-10<sup>`min_10_exp`</sup>
-is representable as a normalized value
-
-`.min_exp`
-
-minimum int value such that
-2<sup>`min_exp-1`</sup>
-is representable as a normalized value
-
-`.max`
-
-largest representable value that's not infinity
-
-`.min_normal`
-
-smallest representable normalized value that's not 0
-
-`.re`
-
-real part
-
-`.im`
-
-imaginary part
 
 | **Expression**                                                         | **Value**                           |
 |------------------------------------------------------------------------|-------------------------------------|
 | `float.nan`  | yields the floating point NaN value |
 | `(2.5F).nan` | yields the floating point NaN value |
 
-Floating Point Examples
+Examples
+
+| **Property**                                                    | **Description** |
+|-----------------------------------------------------------------|-----------------|
+| `.re` | real part       |
+| `.im` | imaginary part  |
+
+Additional Properties for Complex Floating Point Types
 
 ## Derived Type Properties
 
@@ -318,7 +281,7 @@ provides a symbol sequence of all the non-static fields in a struct or
 class. The order of the fields in the tuple matches the order in which
 the fields are declared.
 
-For classes, hidden fields and fields of the bass class are excluded.
+For classes, hidden fields and fields of the base class are excluded.
 
 A common use case is to iterate over the fields with a
 `foreach`

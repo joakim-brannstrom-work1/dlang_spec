@@ -147,11 +147,21 @@ literals, special value keywords such as
 and
 `__LINE__`,
 `enum` values,
-and the result of expressions not defined as lvalues above.
+[*RvalueExpression*](#RvalueExpression), and the result of expressions
+not defined as lvalues above.
 
-The built-in address-of operator (unary
-`&`) may only
-be applied to lvalues.
+- The built-in address-of operator (unary
+  `&`) may
+  only be applied to lvalues.
+- A [`ref`
+  declaration](../spec/declaration.html#ref-storage) only binds to
+  lvalues.
+
+``` d_code
+ref r = 1; // error
+enum e = 1;
+int* p = &e; // error
+```
 
 ### Smallest Short-Circuit Expression
 
@@ -993,6 +1003,10 @@ Conversions](../spec/type.html#usual-arithmetic-conversions) are done on
 the operands. The result type of a relational expression is
 `bool`.
 
+If both operands are pointers, they shall point to compatible types.
+They also shall point to the same memory object, or the memory location
+immediately following the same memory object.
+
 ### Array Comparisons
 
 For static and dynamic arrays, the result of a *CmpExpression* is the
@@ -1255,6 +1269,9 @@ type pointed to by the operands. In this calculation the assumed size of
 byte. It is an error if the pointers point to different types. The type
 of the result is
 `ptrdiff_t`.
+Both operands shall point to compatible types. Both operands shall point
+to the same memory object, or the memory location immediately following
+the same memory object.
 
 ``` d_code
 int[] a = [1,2,3];
@@ -1390,10 +1407,9 @@ DeleteExpression:
     delete UnaryExpression
 ```
 
-**Deprecated:**
-
-`delete` has
-been deprecated. Instead, please use
+**Legacy:**
+`delete` [has
+been removed](../deprecate.html#delete). Instead, use
 [`destroy`](../phobos/object.html#.destroy) if
 feasible, or
 [`core.memory.__delete`](../phobos/core_memory.html#.__delete)
@@ -1679,6 +1695,28 @@ foreach (i; ia)
  */
 ```
 
+A basic type can be cast to a single-element static array type when
+their sizes match. Conversely, a single-element static array can be cast
+to a basic type of the same size. The cast is done as a type paint (aka
+a reinterpret cast).
+
+``` d_code
+int foo = 42;
+(cast(int[1]) foo)[] = 1;
+assert(foo == 1); // foo's bytes reinterpreted as int[1]
+
+int bar = 42;
+auto sa = cast(int[1]) bar;
+bar = 0;
+bar = cast(int) sa;
+assert(bar == 42); // int[1]'s bytes reinterpreted as int
+
+// float and int are both 4 bytes
+float f = 3.14f;
+int[1] fi = cast(int[1]) f;
+assert(fi[0] != 0); // value was reinterpreted
+```
+
 #### Integers
 
 Casting an integer to a smaller integral will truncate the value towards
@@ -1830,24 +1868,39 @@ CastQual:
     cast ( TypeCtorsopt ) UnaryExpression
 ```
 
-A *CastQual* replaces the qualifiers in the type of the
-*UnaryExpression*:
-
-``` d_code
-shared int x;
-static assert(is(typeof(cast(const)x) == const int));
-```
-
-Casting with no type or qualifiers removes any top level
+Casting with no type or qualifiers removes any top-level
 `const`,
 `immutable`,
 `shared` or
 `inout` type
-modifiers from the type of the *UnaryExpression*.
+modifiers from the type of the *UnaryExpression*. For a [derived data
+type](../spec/type.html#derived-data-types), the subtypes will remain
+qualified.
 
 ``` d_code
 shared int x;
-static assert(is(typeof(cast()x) == int));
+static assert(is(typeof(cast() x) == int));
+
+const int[] a;
+// element type remains const
+static assert(is(typeof(cast() a) == const(int)[]));
+
+struct S { int p; }
+const S cs;
+static assert(is(typeof(cast() cs) == S));
+```
+
+``cast(``*`TypeCtors`*``)``
+first removes any top-level type qualifier in the type of the
+*UnaryExpression*, then adds the *TypeCtors*:
+
+``` d_code
+shared int x;
+static assert(is(typeof(cast(const) x) == const int));
+
+shared int[] a;
+// element type remains shared
+static assert(is(typeof(cast(const) a) == const shared(int)[]));
 ```
 
 #### Casting to `void`
@@ -2133,9 +2186,10 @@ The base *PostfixExpression* is evaluated. The special variable
 `\$` is
 declared and set to be the number of elements in the *PostfixExpression*
 (when available). A new declaration scope is created for the evaluation
-of the *`AssignExpression`*` .. `*`AssignExpression`* and
-`\$` appears
-in that scope only.
+of the
+*`AssignExpression`*` ```..``` `*`AssignExpression`*
+and `\$`
+appears in that scope only.
 
 - If the base *PostfixExpression* is a static or dynamic array
   `a`, the
@@ -2653,6 +2707,10 @@ FunctionLiteral:
     BlockStatement
     Identifier => AssignExpression
 
+RefOrAutoRef:
+    ref
+    auto ref
+
 BasicTypeWithSuffixes:
     BasicType TypeSuffixesopt
 
@@ -2665,27 +2723,45 @@ ParameterWithMemberAttributes:
 FunctionLiteralBody:
     => AssignExpression
     SpecifiedFunctionBody
-
-RefOrAutoRef:
-    ref
-    auto ref
 ```
 
 *FunctionLiteral*s enable embedding anonymous functions and anonymous
 delegates directly into expressions. Short function literals are known
 as <em>lambdas</em>.
 
-- *Type* is the return type of the function or delegate - if omitted it
-  is [inferred](#lambda-return-type).
+- *BasicTypeWithSuffixes* is the return type of the function or
+  delegate - if omitted it is [inferred](#lambda-return-type) from the
+  body.
 - *ParameterWithAttributes* or *ParameterWithMemberAttributes* can be
   used to specify the parameters for the function. If these are omitted,
   the function defaults to the empty parameter list
   `( )`.
-- Parameter types can be [omitted](#lambda-parameter-inference).
-- The type of a function literal is a [delegate or a pointer to
-  function](../spec/function.html#closures).
+- The parameter type can be omitted. Either [it will be
+  inferred](#lambda-parameter-inference), or the literal [will be a
+  template](#function-literal-alias). If a
+  [*Parameter*](../spec/function.html#Parameter) has an *Identifier* as
+  its *BasicType* with no *Declarator*, the *Identifier* will be the
+  parameter name and the type is not specified.
+- Function literals can be [aliased](../spec/declaration.html#alias).
 
-For example:
+Examples:
+
+``` d_code
+// Literal with `int` parameter and `int` return type
+function int(int x) { return x; }
+(int x) { return x; } // Same (unless delegate expected)
+(int x) => x          // Same
+
+(x) => x    // Template, unless parameter type can be inferred
+x => x      // Same
+
+() { ... }  // Literal with no parameters and inferred return type
+{ ... }     // Same
+```
+
+The type of a (non-template) function literal is a [function
+pointer](../spec/function.html#function-pointers) or a
+[delegate](../spec/type.html#delegates). For example:
 
 ``` d_code
 int function(char c) fp; // declare pointer to a function
@@ -2825,25 +2901,36 @@ void test()
 auto fp = (i) { return 1; }; // error, cannot infer type of `i`
 ```
 
-#### Function Literal Aliasing
+#### Function Literal Templates
 
-Function literals can be [aliased](../spec/declaration.html#alias).
-Aliasing a function literal with unspecified parameter types produces a
-[function template](../spec/template.html#function-template) with type
-parameters for each unspecified parameter type of the literal. Type
-inference for the literal is then done when the template is
+A function literal will be a template when it has either:
+
+- An unspecified parameter type and no context to infer it from.
+- An [`auto ref` parameter](../spec/template.html#auto-ref-parameters).
+
+The template will have a type parameter for each unspecified parameter
+type in the literal. Implicit instantiation is supported when the
+literal is called (like [IFTI](../spec/template.html#ifti) for a
+function template).
+`auto ref`
+parameters are only supported when the literal is implicitly
 instantiated.
 
 ``` d_code
-alias fpt = (i) { return i; }; // ok, infer type of `i` when used
-//auto fpt(T)(T i) { return i; } // equivalent
+alias fpt = (i) { return i; }; // OK, infer type of `i` when called
+//auto fpt(T) = (T i) { return i; }; // equivalent
+static assert(__traits(isTemplate, fpt));
 
 auto v = fpt(4);    // `i` is inferred as int
 auto d = fpt(10.3); // `i` is inferred as double
 
-alias fp = fpt!float;
+alias fp = fpt!float; // `fp` is a function pointer
+static assert(is(typeof(*fp) == function));
 auto f = fp(0); // f is a float
 ```
+
+A function literal template parameter [can use
+unpacking](../spec/function.html#unpacking-parameters).
 
 #### Return Type Inference
 
@@ -3071,6 +3158,12 @@ code. Compile Time Function Execution (CTFE) calls are not attempted for
 the evaluation. Such an [*AssertExpression*](#AssertExpression) has type
 [`noreturn`](../spec/type.html#noreturn).
 
+Likewise, if the first *AssignExpression* has type
+[`noreturn`](../spec/type.html#noreturn),
+evaluating it never returns, and the
+[*AssertExpression*](#AssertExpression) also has type
+`noreturn`.
+
 This allows the compiler to suppress an error when there is a missing
 return statement:
 
@@ -3174,14 +3267,18 @@ void foo()
 
 ``` bnf
 NewExpression:
-    new Type
-    new Type [ AssignExpression ]
-    new Type ( NamedArgumentListopt )
+    new PlacementExpressionopt Type
+    new PlacementExpressionopt Type [ AssignExpression ]
+    new PlacementExpressionopt Type ( NamedArgumentListopt )
     NewAnonClassExpression
+
+PlacementExpression:
+    ( AssignExpression )
 ```
 
 *NewExpression*s allocate memory on the [garbage
-collected](../spec/garbage.html) heap by default.
+collected](../spec/garbage.html) heap unless there is a
+[*PlacementExpression*](#placement-expression).
 
 `new T`
 constructs an instance of type
@@ -3297,6 +3394,101 @@ foreach (ref a; bar)
 }
 ```
 
+#### Placement New
+
+The [*PlacementExpression*](#PlacementExpression) explicitly provides
+the storage for *NewExpression* to initialize with the newly created
+value, rather than using the [garbage collected](../spec/garbage.html)
+heap.
+
+If *Type* is a basic type or a struct, the *PlacementExpression* must
+produce an lvalue that has a size larger or equal to
+`sizeof(*Type*)`.
+
+The *Type* of the *PlacementExpression* need not be the same as the
+*Type* of the object being created.
+
+**Best Practices:** Using a static array of
+`void` is
+preferred for the *PlacementExpression*.
+
+The lifetime of the object presented as an lvalue ends with the
+execution of the *NewExpression*, and a new lifetime of the placed
+object starts after the execution.
+
+``` d_code
+struct S
+{
+    float d;
+    int i;
+    char c;
+}
+
+void main()
+{
+    S s;
+    S* p = new (s) S(); // lifetime of s ends, lifetime of *p begins
+    assert(p.i == 0 && p.c == 0xFF);
+}
+```
+
+If *Type* is a class, the *PlacementExpression* must produce an lvalue
+of a type that is of a sufficient size to hold the class object such as
+`void[__traits(classInstanceSize, Type)]` or a dynamic array representing sufficient memory for the
+class object.
+
+``` d_code
+class C
+{
+    int i, j = 4;
+}
+
+void main()
+{
+    void[__traits(classInstanceSize, C)] k = void;
+    C c = new(k) C;
+    assert(c.j == 4);
+    assert(cast(void*) c == k.ptr);
+}
+```
+
+Restrictions:
+
+- The *PlacementExpression* type must be mutable and not
+  `shared`.
+- *Type* cannot be an associative array, as associative arrays are
+  designed to be on the GC heap. The size of the associative array
+  allocated is determined by the runtime library, and cannot be set by
+  the user.
+- Placement
+  `new` is not
+  allowed in
+  `@safe`
+  code.
+
+To allocate storage with an allocator function such as
+`malloc()`, a
+simple template can be used:
+
+``` d_code
+import core.stdc.stdlib;
+
+struct S { int i = 1, j = 4, k = 9; }
+
+ref void[T.sizeof] mallocate(T)()
+{
+    return malloc(T.sizeof)[0 .. T.sizeof];
+}
+
+void main()
+{
+    S* ps = new(mallocate!S()) S;
+    assert(ps.i == 1);
+    assert(ps.j == 4);
+    assert(ps.k == 9);
+}
+```
+
 ### Typeid Expressions
 
 ``` bnf
@@ -3323,15 +3515,17 @@ class B : A { }
 
 void main()
 {
-    import std.stdio;
+    TypeInfo tid = typeid(int);
+    assert(tid.toString() == "int");
 
-    writeln(typeid(int));        // int
     uint i;
-    writeln(typeid(i++));        // uint
-    writeln(i);                  // 1
+    tid = typeid(i++);
+    assert(i == 1); // `i` was incremented
+    assert(tid == typeid(uint));
+
     A a = new B();
-    writeln(typeid(a));          // B
-    writeln(typeid(typeof(a)));  // A
+    assert(typeid(a) == typeid(B)); // get dynamic type of `a`
+    assert(typeid(typeof(a)) == typeid(A));
 }
 ```
 
@@ -3368,15 +3562,31 @@ TypeSpecialization:
     package
 ```
 
-An *IsExpression* is evaluated at compile time and is used to check if
-an expression is a valid type. In addition, there are forms which can
+An *IsExpression* is evaluated at compile time and is used to check if a
+symbol/type is a valid type. In addition, there are forms which can
 also:
 
-- compare types for equivalence
-- determine if one type can be implicitly converted to another
-- deduce the subtypes of a type using [pattern
-  matching](#is-parameter-list)
-- deduce the template arguments of a type template instance
+- [compare types for equivalence](#is-type-equal)
+- determine if one type [can be implicitly converted](#is-type-convert)
+  to another
+- check if a [type is a particular kind](#is-type-equal)
+
+When [used as a
+`static if`
+condition](#is-identifier), an *IsExpression* can also:
+
+- [define a type alias](#is-type-identifier) for *Type* or
+  [*TypeSpecialization* pattern](#is-identifier-equal)
+
+- [define a new symbol](#is-identifier-equal) based on a
+  *TypeSpecialization* keyword
+
+- use parameter list [pattern matching](#is-parameter-list) to:
+
+- - [deduce the types](#is-derived-data-type) used in a derived data
+    type
+  - [deduce the template and template arguments](#is-type-template) of a
+    type template instance
 
 The result of an *IsExpression* is a boolean which is
 `true` if the
@@ -3384,14 +3594,15 @@ condition is satisfied and
 `false` if
 not.
 
-*Type* is the type being tested. It must be syntactically correct, but
-it need not be semantically correct. If it is not semantically correct,
-the condition is not satisfied.
+*Type* is the symbol/type being tested. For a symbol, the symbol must
+parse as a [*Type*](../spec/type.html#Type). *Type* must be
+syntactically correct, but it need not be semantically correct. If it is
+not semantically correct, the condition is not satisfied.
 
 *TypeSpecialization* is the type that *Type* is being pattern matched
-against.
+against, or a type-related keyword.
 
-*IsExpression*s may be used in conjunction with
+**Note:** An *IsExpression* may be used in conjunction with
 [`typeof`](../spec/type.html#typeof)
 to check whether an expression type checks correctly. For example,
 `is(typeof(foo))`
@@ -3726,13 +3937,31 @@ is ( Type Identifier : TypeSpecialization , TemplateParameterList )
 is ( Type Identifier == TypeSpecialization , TemplateParameterList )
 ```
 
-More complex types can be pattern matched. The *TemplateParameterList*
-declares symbols based on the parts of the pattern that are matched,
-analogously to the way [implied template
-parameters](../spec/template.html#parameters_specialization) are
-matched.
+When [*TypeSpecialization*](#TypeSpecialization) parses as a *Type*, the
+following can be pattern matched:
 
-**Example:** Matching a Template Instantiation
+- A type template instantiation
+- A [derived data type](../spec/type.html#derived-data-types)
+
+The
+[*TemplateParameterList*](../spec/template.html#TemplateParameterList)
+declares symbols based on the parts of the pattern that are matched,
+analogously to the way implied template parameters are matched (see e.g.
+[type parameter
+specialization](../spec/template.html#parameters_specialization)). Just
+like for a *TemplateDeclaration*, each declared
+[*TemplateParameter*](../spec/template.html#TemplateParameter) can have
+a specialization.
+
+##### Matching a Type Template Instantiation
+
+- A
+  [*TemplateAliasParameter*](../spec/template.html#TemplateAliasParameter)
+  must be used to match the template symbol.
+- A
+  [*TemplateSequenceParameter*](../spec/template.html#TemplateSequenceParameter)
+  is used to match zero or more
+  [*TemplateArgument*](../spec/template.html#TemplateArgument)s.
 
 ``` d_code
 struct Tuple(T...)
@@ -3741,6 +3970,7 @@ struct Tuple(T...)
 }
 alias Tup2 = Tuple!(int, string);
 
+// `Template!Args` is the pattern
 static if (is(Tup2 : Template!Args, alias Template, Args...))
 {
     static assert(__traits(isSame, Template, Tuple));
@@ -3761,32 +3991,47 @@ static assert(is(A!int : S!T, T));
 //static assert(!is(A!int : A!T, T));
 ```
 
+##### Matching a Derived Data Type
+
 **Example:** Matching an Associative Array
+
+- `V` is
+  declared for the AA value type
+- `K` is
+  declared for the AA key type
 
 ``` d_code
 alias AA = long[string];
 
-static if (is(AA T : T[U], U : string)) // T[U] is the pattern
+// V[K] is the pattern
+// K must be convertible to string
+static if (is(AA V : V[K], K : string))
 {
-    pragma(msg, T);  // long
-    pragma(msg, U);  // string
+    pragma(msg, V);  // long
+    pragma(msg, K);  // string
 }
 
-// no match, B is not an int
+// no match because B is not convertible to int
 static assert(!is(AA A : A[B], B : int));
 ```
 
 **Example:** Matching a Static Array
 
+- `E` is
+  declared for the array element type
+- A
+  [*TemplateValueParameter*](../spec/template.html#TemplateValueParameter)
+  is used to match the array length
+
 ``` d_code
-static if (is(int[10] W : W[len], int len)) // W[len] is the pattern
+static if (is(int[10] E : E[len], size_t len)) // E[len] is the pattern
 {
     static assert(len == 10);
 }
-static assert(is(W == int));
+static assert(is(E == int));
 
 // no match, len should be 10
-static assert(!is(int[10] X : X[len], int len : 5));
+static assert(!is(int[10] X : X[len], size_t len : 5));
 ```
 
 ### Rvalue Expression
@@ -3796,47 +4041,53 @@ RvalueExpression:
     __rvalue ( AssignExpression )
 ```
 
-The *RvalueExpression* causes the embedded *AssignExpression* to be
-treated as an rvalue whether it is an rvalue or an lvalue.
+An *RvalueExpression* causes the embedded *AssignExpression* to be
+treated as an rvalue whether it is an rvalue or an
+[lvalue](#.define-lvalue).
 
 #### Overloading
 
-If both ref and non-ref parameter overloads are present, an rvalue is
-preferably matched to the non-ref parameters, and an lvalue is
-preferably matched to the ref parameter. An *RvalueExpression* will
-preferably match with the non-ref parameter.
+If both [ref](../spec/function.html#ref-params) and non-ref parameter
+overloads are present for a function argument, an rvalue is preferably
+matched to the non-ref parameter, and an lvalue is preferably matched to
+the ref parameter. An *RvalueExpression* will preferably match with the
+non-ref parameter.
 
 #### Semantics of Arguments Matched to Rvalue Parameters
 
-An rvalue argument is owned by the function called. Hence, if an lvalue
-is matched to the rvalue argument, a copy is made of the lvalue to be
-passed to the function. The function will then call the destructor (if
-any) on the parameter at the conclusion of the function. An rvalue
-argument is not copied, as it is assumed to already be unique, and is
-also destroyed at the conclusion of the function.
+An rvalue function argument is owned by the function called. Hence, if
+an lvalue is matched to an rvalue function parameter, a copy is made of
+the lvalue to be passed to the function. The function will then call the
+destructor (if any) on the parameter at the conclusion of the function.
+An rvalue argument is not copied, as it is assumed to already be unique,
+and it is also destroyed at the conclusion of the function.
 
-The called function's semantics are the same whether a parameter
-originated as an rvalue or is a copy of an lvalue. This means that an
+The called function's semantics are the same, whether a parameter
+originated as an rvalue or it is a copy of an lvalue. This means that an
 *RvalueExpression* argument destroys the expression upon function
 return. Attempts to continue to use the lvalue expression are invalid.
-The compiler won't always be able to detect a use after being passed to
-the function, which means that the destructor for the object must reset
-the object's contents to its initial value, or at least a benign value
-that can be destructed more than once.
+The compiler won't always be able to detect a use of the lvalue after it
+has been passed to the function, which means that the destructor for the
+object must reset the object's contents to its initial value, or at
+least a benign value that can be destructed more than once.
 
 ``` d_code
+import core.stdc.stdlib;
+
 struct S
 {
     ubyte* p;
+
     ~this()
     {
-      free(p);
-      // add `p = null;` here to prevent double free
+        free(p);
+        // add `p = null;` here to prevent double free
     }
 }
 
 void aggh(S s)
 {
+    // destructor of `s` called here, freeing `s.p`
 }
 
 void oops()
@@ -3844,30 +4095,40 @@ void oops()
     S s;
     s.p = cast(ubyte*)malloc(10);
     aggh(__rvalue(s));
-    // destructor of s called at end of scope, double-freeing s.p
+    // destructor of `s` called at end of scope, double-freeing `s.p`
 }
 ```
 
-*RvalueExpression*s enable the use of *move constructor*s and *move
+*RvalueExpression*s enable the use of [move
+constructors](../spec/struct.html#struct-move-constructor) and *move
 assignment*s.
 
-#### As a function attribute
+#### `__rvalue` Function Attribute
 
-It is also allowed to use the
+The
 `__rvalue`
-keyword as a function attribute. The presence of this attribute will
-infer the *RvalueExpression* upon the function call expression at the
-call-site, as if applied to the function's return value. This is only
-accepted on functions that return by reference.
+keyword is also allowed as a function attribute. This makes the
+function's return value be treated as an *RvalueExpression*. The
+attribute is only accepted on functions that return by reference.
 
 ``` d_code
-ref S fun(return ref S s) __rvalue
+struct S
+{
+    int* p;
+    this(S rhs) { p = rhs.p; rhs.p = null; }
+    this(ref S) { assert(0); }
+}
+ref S move(return ref S s) __rvalue
 {
     return s;
 }
 
 S s;
-S t = fun(s); // call inferred as: __rvalue(fun(s))
+s.p = new int(5);
+// construct `t` by calling S's move constructor
+S t = move(s); // call lowered to `__rvalue(move(s))`
+assert(s.p is null);
+assert(*t.p == 5);
 ```
 
 ### Special Keywords

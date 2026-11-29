@@ -687,17 +687,6 @@ void main()
 In this way a struct or class object can behave as if it were a
 function.
 
-Note that merely declaring
-`opCall`
-automatically disables [struct
-literal](../spec/struct.html#StructLiteral) syntax. To avoid the
-limitation, declare a
-[constructor](../spec/struct.html#Struct-Constructor) so that it takes
-priority over
-`opCall` in
-`Type(...)`
-syntax.
-
 ``` d_code
 struct Multiplier
 {
@@ -733,6 +722,10 @@ void main()
 }
 ```
 
+Note that merely declaring a
+`static opCall` automatically disables [struct
+literal](../spec/struct.html#StructLiteral) syntax.
+
 Mixing struct constructors and
 `static opCall` is not allowed.
 
@@ -755,12 +748,13 @@ solution is to use a factory function to create struct instances.
 
 The assignment operator
 `=` can be
-overloaded if the left hand side is a struct aggregate, and
+overloaded if the left hand side is an aggregate, and
 `opAssign` is
 a member function of that aggregate.
 
-For struct types, operator overloading for the identity assignment is
-allowed.
+For struct types, operator overloading for the [identity
+assignment](../spec/struct.html#assign-overload) is allowed, as well as
+assignment from other types.
 
 ``` d_code
 struct S
@@ -776,15 +770,19 @@ s = S();      // Rewritten to s.opAssign(S());
 s = 1;        // Rewritten to s.opAssign(1);
 ```
 
-However for class types, identity assignment is not allowed. All class
-types have reference semantics, so identity assignment by default
-rebinds the left-hand-side to the argument at the right, and this is not
-overridable.
+However for class types, assignment can only be overridden from a type
+which does not convert to
+`typeof(this)`.
+
+**Rationale:** All class types have reference semantics, so identity
+assignment rebinds the left-hand-side class reference to the one on the
+right. If this was overridable then it would conflict conceptually with
+a subclass implicitly converting to its base class.
 
 ``` d_code
 class C
 {
-    // If X is the same type as C or the type which is
+    // If X is the same type as C or a type which is
     // implicitly convertible to C, then opAssign would
     // accept identity assignment, which is disallowed.
     // C opAssign(...);

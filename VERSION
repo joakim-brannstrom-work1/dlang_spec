@@ -1,0 +1,14 @@
+dmd-version: not pinned from the snapshot (see note)
+spec-source: https://dlang.org/spec/ (HTML snapshot)
+fetched: 2026-10-31 (all pages carry the generation stamp
+           "Sat Oct 31 23:35:46..51 2026" in their copyright line)
+converted-with: pandoc (HTML -> markdown)
+cleaned-with: clean.py, entity_fix.py (see README.md)
+
+Note: the pages themselves do not state the dmd release. The only
+version reference inside the corpus is a change note "From 2.112"
+(statement.md), and this snapshot postdates the previous one (fetched
+2025-12-12, dmd 2.112) - it adds the new editions page and rewrites
+large parts of function/expression/struct. Pin the exact release by
+matching the generation stamp above against the dlang.org release
+calendar or the dlang.org repository build for that date.

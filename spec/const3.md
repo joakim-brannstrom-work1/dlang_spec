@@ -6,7 +6,11 @@ Type qualifiers modify a type by applying a
 `immutable`,
 `shared`, and
 `inout`. Each
-applies transitively to all subtypes.
+applies transitively to:
+
+- All [component types](../spec/type.html#component-types) of a derived
+  data type
+- All fields of an aggregate type
 
 ## Const and Immutable
 
@@ -37,12 +41,18 @@ for const.
 ## Immutable Storage Class
 
 The simplest immutable declarations use it as a storage class. It can be
-used to declare manifest constants.
+used to declare a variable whose value never changes.
 
 ``` d_code
 immutable int x = 3;  // x is set to 3
-x = 4;        // error, x is immutable
-char[x] s;    // s is an array of 3 chars
+//x = 4;        // error, x is immutable
+
+// x is initialized by a compile-time constant,
+// and it doesn't change, so the compiler knows its value
+static assert(x == 3);
+
+char[x] s;
+static assert(s.length == 3);
 ```
 
 The type can be inferred from the initializer:
@@ -52,31 +62,39 @@ immutable y = 4; // y is of type int
 y = 5;           // error, y is immutable
 ```
 
-If the initializer is not present, the immutable can be initialized from
-the corresponding constructor:
+If the initializer is not present, the immutable variable can be
+initialized from the corresponding [shared static
+constructor](../spec/module.html#staticorder):
 
 ``` d_code
 immutable int z;
-void test()
+
+void main()
 {
-    z = 3; // error, z is immutable
+    assert(z == 3);
+    //z = 4; // error, z is immutable
 }
-static this()
+
+shared static this()
 {
-    z = 3; // ok, can set immutable that doesn't
-           // have static initializer
+    z = 3; // ok, can initialize immutable variable that doesn't
+           // have a static initializer
 }
 ```
 
-The initializer for a non-local immutable declaration must be
-evaluatable at compile time:
+The initializer for a
+non-[local](../spec/function.html#local-variables)/static immutable
+declaration must be evaluatable at compile time:
 
 ``` d_code
+immutable x = 3 * 4;
+static assert(x == 12);
+
 int foo(int f) { return f * 3; }
 int i = 5;
-immutable x = 3 * 4;      // ok, 12
-immutable y = i + 1;      // error, cannot evaluate at compile time
-immutable z = foo(2) + 1; // ok, foo(2) can be evaluated at compile time, 7
+//immutable y = i + 1;    // error, cannot evaluate `i` at compile time
+immutable z = foo(2) + 1; // ok, foo(2) can be evaluated at compile time
+static assert(z == 7);
 ```
 
 The initializer for a non-static local immutable declaration is
@@ -90,8 +108,8 @@ int foo(int f)
 }
 ```
 
-Because immutable is transitive, data referred to by an immutable is
-also immutable:
+Because immutable is transitive, data referred to by an immutable
+variable is also immutable:
 
 ``` d_code
 immutable char[] s = "foo";
@@ -101,6 +119,9 @@ s = "bar";   // error, s is immutable
 
 Immutable declarations can appear as lvalues, i.e. they can have their
 address taken, and occupy storage.
+
+**See also:** [Manifest
+Constants](../spec/enum.html#manifest_constants).
 
 ## Const Storage Class
 
@@ -248,8 +269,8 @@ struct S
 
     void foo() immutable
     {
-        x = 4;      // error, x is immutable
-        this.x = 4; // error, x is immutable
+        x = 4;      // error, `x` is immutable
+        this = S(); // error, `this` is immutable
     }
 }
 ```
@@ -289,6 +310,9 @@ struct S
     }
 }
 ```
+
+**See also:** [Nested Functions with Method
+Attributes](../spec/function.html#nested-qualifiers).
 
 ## Const Type
 

@@ -130,6 +130,36 @@ a D file, and has an extension
 `hello` with
 ImportC.
 
+A C file that is imported through a package and gets compiled needs to
+have a module declaration that includes that package. It is done by
+giving it a label as an importC module using the \_\_module keyword
+guarded by \_\_IMPORTC\_\_ macro.
+
+In C file living in project/net/hi.c
+
+``` d_code
+#if __IMPORTC__
+__module net.hi
+#endif
+
+int sqrt(int x) { return x * x; }
+```
+
+D file in project/hello.d
+
+``` d_code
+import net.hi; // C file you need in your D source
+
+void main()
+{
+    assert(sqrt(3) == 9);
+}
+```
+
+``` console
+user@ -- project % dmd hello.d net/hi.c
+```
+
 ## Preprocessor
 
 ImportC does not have a preprocessor. It is designed to compile C files
@@ -166,6 +196,18 @@ The druntime file
 will automatically be *\#include*d first. *importc.h* provides
 adjustments to the source code to account for various C compiler
 extensions not supported by ImportC.
+
+#### ImportC <em>include</em> Directory
+
+In the same directory as the *importc.h* file there exists a directory
+named *include*, the path of that directory is supplied to the C
+preprocessor as an addition to the preprocessor's include path.
+
+The ImportC *include* directory contains C header files provided by
+ImportC. The headers provided are as follows:
+
+- *importc_msvc_builtins.h*: which provides support for MSVC's compiler
+  intrinsics.
 
 #### no-builtin-macro-redefined
 
@@ -394,13 +436,103 @@ This can also disable multiple default storage classes at the same time,
 if they were enabled with a single
 `\#pragma attribute(push, ...)` directive.
 
-## <em>src/__builtins.di</em>
+#### Construct Consideration `#pragma`s
+
+The Construct Consideration pragmas are ImportC-specific pragmas which
+are used to alter whether ImportC considers or ignores kinds of
+declarations and definitions with specific identifiers.
+
+The Construct Consideration pragmas have one form:
+
+1.  `\#pragma <category>(<operation>, <identifier>,...)`
+
+That is, the name of the pragma is a category of C constructs, followed
+by an operation, and then a comma-separated list of identifiers. A
+trailing comma may be used in the list of identifiers.
+
+The categories of the Construct Consideration pragmas are as follows:
+
+- `function_decl`:
+  which controls whether ImportC considers or ignores function
+  declarations of a given name, e.g.
+  `void foo(int);`.
+- `function_def`:
+  which controls whether ImportC considers or ignores function
+  definitions of a given name, e.g.
+  `void foo(int x) {}`.
+
+The operations recognized by the Construct Consideration pragmas are as
+follows:
+
+- `consider`:
+  which causes ImportC to consider named constructs as usual. This is
+  the default behavior.
+- `ignore`:
+  which causes ImportC to ignore named constructs; they are still
+  parsed, but are rendered inert and thus have no effect.
+
+The operation specified for a Construct Consideration pragma takes
+effect only for constructs that have the same name as any of the
+identifiers supplied to the pragma.
+
+For example:
+
+- `\#pragma function_decl(ignore, foo, bar)`: Ignores C *function
+  declarations* named
+  `foo` or
+  `bar`.
+- `\#pragma function_decl(consider, foo, bar)`: Considers (stops ignoring) C
+  *function declarations* named
+  `foo` or
+  `bar`.
+- `\#pragma function_def(ignore, foo, bar)`: Ignores C *function
+  definitions* named
+  `foo` or
+  `bar`.
+- `\#pragma function_def(consider, foo, bar)`: Considers (stops ignoring) C
+  *function definitions* named
+  `foo` or
+  `bar`.
+
+``` ccode
+// We start ignoring function-declarations and function-definitions of foo and bar.
+#pragma function_decl(ignore, foo, bar)
+#pragma function_def(ignore, foo, bar)
+// This declaration of foo is ignored.
+void foo(int);
+// As is this definition of foo.
+void foo(int x)
+{}
+
+// We stop ignoring function-definitions of bar.
+#pragma function_def(consider, bar)
+// This declaration of bar is ignored.
+void bar(int);
+// This definition of bar is not ignored.
+float bar(float x, float y)
+{
+    return x * y;
+}
+```
+
+## <em>src/__importc_builtins.di</em>
 
 The first thing the compiler does when preprocessing is complete is to
 import
-[*src/\_\_builtins.di*](https://github.com/dlang/dmd/blob/master/druntime/src/__builtins.di).
+[*src/\_\_importc_builtins.di*](https://github.com/dlang/dmd/blob/master/druntime/src/__importc_builtins.di).
 It provides support for various builtins provided by other C compilers.
-*\_\_builtins.di* is a D file.
+*\_\_importc_builtins.di* is a D file.
+
+## <em>src/__builtins_msvc.d</em>
+
+Support for MSVC's compiler intrinsics is provided via the
+[*\_\_builtins_msvc*](https://github.com/dlang/dmd/blob/master/druntime/src/__builtins_msvc.d)
+module, which is implemented in D.
+
+Unlike *\_\_importc_builtins.di*, *\_\_builtins_msvc* is not imported by
+default, instead the *\_\_builtins_msvc* module is imported by the
+[*importc_msvc_builtins.h*
+header](https://github.com/dlang/dmd/blob/master/druntime/src/include/importc_msvc_builtins.h).
 
 ## Implementation
 
@@ -411,15 +543,15 @@ The implementation defined characteristics of ImportC are:
 *enumeration-constants* are always typed as integers.
 
 The expression that defines the value of an *enumeration-constant* must
-be an integer. if an underlying
-`int` is
-specified in the enumeration, the defining expression must evaluate to a
-value that fits in an
-`int`. if no
+be an integer. If an underlying
+`int` [is
+specified](#enumbasetype) in the enumeration, the defining expression
+must evaluate to a value that fits in an
+`int`. If no
 underlying
 `int` is
-specfied, the compiler chooses a large enough integer type to accomodate
-the size of the expression.
+specified, the compiler chooses a large enough integer type to
+accomodate the size of the expression.
 
 ``` d_code
 enum E { a = -10, b = 0x81231234 }; // ok
@@ -433,6 +565,18 @@ enum G { d = 1.0 };             // error, not integral type
 There are many implementation defined aspects of C11 bit fields.
 ImportC's behavior adjusts to match the behavior of the *associated C
 compiler* on the target platform.
+
+### `wchar_t`
+
+When targeting Windows,
+`wchar_t` is a
+`typedef` for
+[`__importc_wchar`](#d-character-types).
+When targeting platforms other than Windows,
+`wchar_t`
+receives no special treatment and thus is defined by the
+`<stddef.h>`
+header, as usual.
 
 ### Implicit Function Declarations
 
@@ -607,9 +751,9 @@ implementation defined. The Digital Mars D compiler only supports the
 dialect of inline assembly as described in the documentation of the [D
 x86 Inline Assembler](https://dlang.org/spec/iasm.html).
 
-`asm` in a
-function or variable declaration may be used to specify the mangle name
-for a symbol. Its use is analogous to [pragma
+`asm(mangleName)`
+in a function or variable declaration may be used to specify the mangle
+name for a symbol. Its use is analogous to [pragma
 mangle](https://dlang.org/spec/pragma.html#mangle).
 
 ``` ccode
@@ -659,7 +803,7 @@ struct s { int a; };
 
 void g(int s)
 {
-    struct s* p = (struct s*)malloc(sizeof(struct s));
+    struct s* p = (struct s*)malloc(sizeof(struct s)); // unambiguous
     p->a = s;
 }
 ```
@@ -671,7 +815,7 @@ struct s { int a; };
 
 void g(int s)
 {
-    s* p = (s*)malloc(sizeof(s));
+    s* p = (s*)malloc(sizeof(s)); // error: parser matches s to int s
     p->a = s;
 }
 ```
@@ -679,15 +823,16 @@ void g(int s)
 ### Compile Time Function Execution
 
 Evaluating constant expressions includes executing functions in the same
-manner as D's CTFE can. A *constant-expression* invokes CTFE.
+manner as D's [CTFE](../spec/function.html#interpretation) can. A
+*constant-expression* invokes compile-time evaluation.
 
 Examples:
 
 ``` ccode
-_Static_assert("\x1"[0] == 1, "failed");
+_Static_assert("\x1"[0] == 1, "indexing should be 1");
 
 int mint1() { return -1; }
-_Static_assert(mint1() == -1, "failed");
+_Static_assert(mint1() == -1, "call should be -1");
 
 const int a = 7;
 int b = a; // sets b to 7
@@ -717,6 +862,15 @@ the *EnumBaseType*.
 enum S : byte { A };
 _Static_assert(sizeof(A) == 1, "A should be size 1");
 ```
+
+### D Character Types
+
+D's character types are available in ImportC via the
+`__importc_char`,
+`__importc_wchar`,
+and
+`__importc_dchar`
+aliases.
 
 ### Register Storage Class
 
@@ -910,6 +1064,8 @@ attribute should at the very least set the return type to
 
 All the [Digital Mars C Extensions](#digital-mars-extensions).
 
+Many of [MSVC's compiler intrinsics](#msvc-intrinsics).
+
 ### `__stdcall` Function Calling Convention
 
 `__stdcall`
@@ -961,6 +1117,12 @@ extensions](https://digitalmars.com/ctg/ctgLanguageImplementation.html#declspec)
 2.  `__declspec(dllimport)`
 3.  `__declspec(naked)`
 4.  `__declspec(thread)`
+
+## MSVC Intrinsics
+
+Many of MSVC's compiler intrinsics are supported by ImportC: too many to
+list. See [*src/\_\_builtins_msvc.d*](#_builtins_msvc) for more
+information.
 
 ## ImportC from D's Point of View
 

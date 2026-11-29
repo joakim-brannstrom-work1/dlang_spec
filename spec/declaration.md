@@ -12,7 +12,6 @@ Declaration:
     FuncDeclaration
     VarDeclarations
     AliasDeclaration
-    AliasAssign
     AggregateDeclaration
     EnumDeclaration
     ImportDeclaration
@@ -40,6 +39,7 @@ AggregateDeclaration:
 VarDeclarations:
     StorageClassesopt BasicType TypeSuffixesopt IdentifierInitializers ;
     AutoDeclaration
+    TuplePattern = AssignExpression ;
 
 IdentifierInitializers:
     IdentifierInitializer
@@ -48,16 +48,31 @@ IdentifierInitializers:
 IdentifierInitializer:
     Identifier
     Identifier TemplateParametersopt = Initializer
+    BitfieldDeclarator
+    BitfieldDeclarator = Initializer
+
+BitfieldDeclarator:
+    : AssignExpression
+    Identifier : ConditionalExpression
 
 Declarator:
     TypeSuffixesopt Identifier
 ```
 
-See also:
+- When *StorageClasses* includes
+  `enum`, each
+  *Identifier* will be a [manifest
+  constant](../spec/enum.html#single_member).
+- When the type is omitted, the declaration is an
+  [*AutoDeclaration*](#AutoDeclaration).
+- When there's a *BitfieldDeclarator*, the declaration is a [bit
+  field](../spec/struct.html#bitfields).
+- When the *Identifier* has *TemplateParameters*, it is a [variable
+  template](../spec/template.html#variable-template).
+- When there's a *TuplePattern*, the *AssignExpression* [is
+  unpacked](#unpacking-declarations) into component declarations.
 
-- [Declaration Syntax](#declaration_syntax)
-- [*AutoDeclaration*](#AutoDeclaration)
-- [Variable Templates](../spec/template.html#variable-template)
+See also: [Declaration Syntax](#declaration_syntax).
 
 ### Storage Classes
 
@@ -274,6 +289,7 @@ AutoAssignments:
 
 AutoAssignment:
     Identifier TemplateParametersopt = Initializer
+    TuplePattern = AssignExpression
 ```
 
 If a declaration starts with a *StorageClass* and has a
@@ -302,20 +318,146 @@ be a dynamic array type rather than a static array:
 auto v = ["resistance", "is", "useless"]; // type is string[], not string[3]
 ```
 
+### Unpacking Declarations
+
+[*VarDeclarations*](#VarDeclarations) and
+[*AutoDeclaration*](#AutoDeclaration) support initializing one or more
+variables in a *tuple pattern* from an
+[*AssignExpression*](../spec/expression.html#AssignExpression). The
+*AssignExpression* must implicitly convert to a [value
+sequence](../spec/template.html#homogeneous_sequences).
+
+``` bnf
+TuplePattern:
+    ( TuplePatternComponents )
+
+TuplePatternComponents:
+    TuplePatternComponent ,
+    TuplePatternComponent , TuplePatternComponent
+    TuplePatternComponent , TuplePatternComponents
+
+TuplePatternComponent:
+    StorageClassesopt Identifier
+    StorageClassesopt BasicType TypeSuffixesopt Identifier
+    StorageClassesopt TuplePattern
+```
+
+- Each component of the tuple pattern corresponds to an element of the
+  value sequence.
+- Components are separated by commas.
+- For a pattern with a single component, a comma must precede the
+  closing parenthesis.
+
+``` d_code
+import std.typecons : tuple;
+
+(int a, auto b) = tuple(1, "2"); // unpacking declaration
+assert(a == 1);
+assert(b == "2");
+```
+
+The unpacking declaration above is lowered to e.g.:
+
+``` d_code
+auto temp = tuple(1, "2");
+int a = temp[0];
+auto b = temp[1];
+```
+
+**See also:**
+[`std.typecons.Tuple`](../phobos/std_typecons.html#.Tuple).
+
+When the tuple pattern has no storage class, each component that
+declares a variable must either have a type or a storage class applying
+to it:
+
+``` d_code
+(int a, b) = tuple(1, "2"); // Error: `b` has no type or storage class
+```
+
+When there is a storage class for a pattern, each component of the
+pattern can be just an identifier. Each variable's type will be inferred
+from the corresponding sequence element:
+
+``` d_code
+import std.typecons : tuple;
+
+auto (a, b) = tuple(1, "2");
+static assert(is(typeof(a) == int));
+static assert(is(typeof(b) == string));
+
+auto (a, immutable b, c) = tuple(1, "2", 3.0);
+static assert(is(typeof(a) == int));
+static assert(is(typeof(b) == immutable string));
+static assert(is(typeof(c) == double));
+```
+
+Patterns can be nested:
+
+``` d_code
+auto t = tuple(1, tuple("2", 3.0));
+// the following are equivalent:
+auto (a, (b, c)) = t;
+(int a, (string b, double c)) = t;
+(int a, auto (b, c)) = t;
+(int a, (auto b, auto c)) = t;
+```
+
+`static` or
+`enum` can be
+applied to the whole declaration, but not to individual components.
+
 ### Global and Static Initializers
 
 The [*Initializer*](#Initializer) for a global or static variable must
 be evaluatable at compile time. Runtime initialization is done with
 [static constructors](../spec/module.html#staticorder).
 
-**Implementation Defined:**
+**Implementation Defined:** Whether some pointers can be initialized
+with the addresses of other functions or data.
 
-1.  Whether some pointers can be initialized with the addresses of other
-    functions or data.
+## Statically Allocated Data
+
+[*VarDeclarations*](#VarDeclarations) outside a function or aggregate
+type will be statically allocated. By default, such a variable will be
+thread-local unless it has one of the following
+[*StorageClasses*](#StorageClasses):
+
+- [`const`](../spec/const3.html)
+  or
+  `immutable`
+- [`shared`](../spec/const3.html#shared)
+  or
+  [`__gshared`](../spec/attribute.html#gshared)
+
+By default, *VarDeclarations* inside a function will be allocated on the
+stack. The following *StorageClasses* will instead statically allocate
+data, [even inside a
+function](../spec/function.html#local-static-variables) or aggregate
+type:
+
+- [`static`](../spec/attribute.html#static) -
+  allocate thread-local data
+- `shared static` or
+  `__gshared` -
+  allocate global data
+
+**Note:** When *StorageClasses* includes
+[`enum`](../spec/enum.html#single_member)
+or
+[`extern`](#extern),
+a variable declaration will not have any storage allocated.
+
+**Implementation Defined:** Static declarations whose initializer is
+`void` or
+whose bits are all zero may be listed in the
+[`.bss`](https://en.wikipedia.org/wiki/.bss)
+section of the binary to save storage space.
 
 ## Alias Declarations
 
-**Note:** New code should use the *AliasAssignments* form only.
+**2024 Edition:** Use the *AliasAssignments* form only - [see
+legacy](../spec/legacy.html#alias-syntax).
 
 ``` bnf
 AliasDeclaration:
@@ -349,7 +491,7 @@ appear. The following can be aliased:
 - Packages
 - Functions
 - [Overload Sets](#alias-overload)
-- [Function Literals](../spec/expression.html#function-literal-alias)
+- [Function Literals](../spec/expression.html#function_literals)
 - Templates
 - Template Instantiations
 - Other Alias Declarations
@@ -690,15 +832,15 @@ linkage attribute it defaults to
 ``` d_code
 // variable allocated and initialized in this module with C linkage
 extern(C) int foo;
+
 // variable allocated outside this module with C linkage
 // (e.g. in a statically linked C library or another module)
 extern extern(C) int bar;
 ```
 
-**Best Practices:**
-
-1.  The primary usefulness of *Extern Declarations* is to connect with
-    global variables declarations and functions in C or C++ files.
+**Best Practices:** The primary usefulness of *Extern Declarations* is
+to connect with global variables declarations and functions in C or C++
+files.
 
 ## Type Qualifiers vs. Storage Classes
 

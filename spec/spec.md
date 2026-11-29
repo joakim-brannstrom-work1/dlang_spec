@@ -51,3 +51,4 @@ This is also available as a [Mobi ebook](../dlangspec.mobi).
 - [Windows Programming](windows.html)
 - [Glossary](glossary.html)
 - [Legacy Code](legacy.html)
+- [Editions](editions.html)

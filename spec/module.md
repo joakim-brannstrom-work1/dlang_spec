@@ -1,10 +1,11 @@
 # Modules
 
+## Grammar
+
 ``` bnf
 Module:
     ModuleDeclaration
-    ModuleDeclaration DeclDefs
-    DeclDefs
+    ModuleDeclarationopt DeclDefs
 
 DeclDefs:
     DeclDef
@@ -12,26 +13,43 @@ DeclDefs:
 
 DeclDef:
     AttributeSpecifier
+    AliasAssign
     Declaration
-    Constructor
-    Destructor
-    Postblit
-    Invariant
+    AggregateMember
     UnitTest
-    AliasThis
     StaticConstructor
     StaticDestructor
     SharedStaticConstructor
     SharedStaticDestructor
-    ConditionalDeclaration
     DebugSpecification
     VersionSpecification
     MixinDeclaration
     EmptyDeclaration
 
+AggregateMember:
+    Constructor
+    NewDeclaration
+    Destructor
+    Postblit
+    Invariant
+    AliasThis
+
 EmptyDeclaration:
     ;
 ```
+
+A *Module* normally has one or more *DeclDef* declarations.
+
+- [*Declaration*](../spec/declaration.html#Declaration) is the only
+  *DeclDef* allowed as a [*Statement*](../spec/statement.html#Statement)
+  in a function body.
+- *DeclDef* is also a member of [aggregate type
+  declarations](../spec/declaration.html#AggregateDeclaration) and
+  templates.
+- *AggregateMember* is only semantically valid as an aggregate type
+  member (though it is syntactically valid outside of one).
+
+## Overview
 
 Modules have a one-to-one correspondence with source files. When not
 explicitly set via a [*ModuleDeclaration*](#ModuleDeclaration), a
@@ -39,15 +57,14 @@ module's name defaults to the name of the file stripped of its path and
 extension.
 
 A module's name automatically acts as a namespace scope for its
-contents. Modules superficially resemble classes, but differ in that:
+contents. Modules superficially resemble [structs](../spec/struct.html),
+but differ in that:
 
 - Only one instance of a module exists, and it is statically allocated.
-- Modules do not have virtual tables.
-- Modules do not inherit, do not have super modules, etc.
 - A source file may contain only one module.
-- Symbols in a module can be imported.
+- Symbols in a module can be [imported](#import-declaration).
 - Modules are always compiled at global scope and are unaffected by
-  surrounding attributes or other modifiers.
+  storage classes or other modifiers.
 
 Modules can be grouped into hierarchies called *packages*.
 
@@ -76,7 +93,7 @@ belongs to. If absent, the module name is taken to be the same name
 
 ``` bnf
 ModuleDeclaration:
-    ModuleAttributesopt module ModuleFullyQualifiedName ;
+    ModuleAttributesopt module ModuleFullyQualifiedName Editionopt ;
 
 ModuleAttributes:
     ModuleAttribute
@@ -181,9 +198,8 @@ module bar;
 import foo;  // Deprecated: module foo is deprecated - Please use foo2 instead.
 ```
 
-**Implementation Defined:**
-
-1.  How the deprecation messages are presented to the user.
+**Implementation Defined:** How the deprecation messages are presented
+to the user.
 
 ## Import Declaration
 
@@ -228,10 +244,9 @@ The order in which *ImportDeclaration*s occur has no significance.
 qualified with whatever packages they are in. They are not considered to
 be relative to the module that imports them.
 
-**Implementation Defined:**
-
-1.  How the compiler resolves the package and module identifiers in an
-    import declaration to its corresponding source files.
+**Implementation Defined:** How the compiler resolves the package and
+module identifiers in an import declaration to its corresponding source
+files.
 
 ### Symbol Name Lookup
 
@@ -466,7 +481,8 @@ void main()
 ```
 
 The imports are looked up to satisfy any unresolved symbols at that
-scope. Imported symbols may hide symbols from outer scopes.
+scope. Locally imported symbols may hide symbols imported from outer
+scopes.
 
 In function scopes, imported symbols only become visible after the
 import declaration lexically appears in the function body. In other
@@ -478,14 +494,17 @@ void main()
     void writeln(string) {}
     void foo()
     {
-        writeln("bar"); // calls main.writeln
+        //std.stdio.writeln("stdio"); // error, `std` is undefined
+        writeln("main"); // calls `main.writeln`
         import std.stdio;
-        writeln("bar"); // calls std.stdio.writeln
+        writeln("main"); // still calls `main.writeln`
+        std.stdio.writeln("stdio"); // `std` is now in scope
         void writeln(string) {}
-        writeln("bar"); // calls main.foo.writeln
+        writeln("foo"); // calls `main.foo.writeln`
     }
-    writeln("bar"); // calls main.writeln
-    std.stdio.writeln("bar");  // error, std is undefined
+    foo();
+    writeln("main"); // calls `main.writeln`
+    //std.stdio.writeln("stdio");  // error, `std` is undefined
 }
 ```
 

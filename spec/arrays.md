@@ -21,6 +21,36 @@ int[3] s;
 
 Static arrays have a length fixed at compile time.
 
+A static array dimension can be written as
+`\$` in a
+declaration with an initializer. In that case, the compiler infers the
+dimension from the initializer.
+
+If type inference is used (e.g. with
+`auto`), the
+`\$` can be
+used to infer the dimension while the element type is inferred from the
+initializer.
+
+``` d_code
+int[$] a = [1, 2, 3];
+static assert(is(typeof(a) == int[3]));
+
+int[$][$] m = [[1, 2, 3], [4, 5, 6]];
+static assert(is(typeof(m) == int[3][2]));
+
+auto[$] b = [1, 2, 3];
+static assert(is(typeof(b) == int[3]));
+
+auto[$][$] c = [[1, 2], [3, 4]];
+static assert(is(typeof(c) == int[2][2]));
+```
+
+In multidimensional static arrays, inference starts from the outermost
+static-array dimension. Any inner static-array dimension written as
+`\$` must also
+be inferable from the initializer shape, otherwise it is an error.
+
 The total size of a static array cannot exceed 16Mb.
 
 A static array with a dimension of 0 is allowed, but no space is
@@ -67,9 +97,10 @@ compiler or runtime to do bounds checking, etc., on it.
 
 **Best Practices:** Most conventional uses for pointers can be replaced
 with dynamic arrays,
-`ref` and
-`out`
-[parameters](../spec/function.html#parameters), and reference types.
+[`ref`
+declarations](../spec/declaration.html#ref-storage),
+[`out`
+parameters](../spec/function.html#ref-params), and reference types.
 
 ## Array Declarations
 
@@ -428,14 +459,10 @@ int[] b = a ~ [3, 4];
 assert(b == [1, 2, 3, 4]); // concatenate two arrays
 ```
 
-Many languages overload the
+**Rationale:** Many languages overload the
 `+` operator
-for concatenation. This confusingly leads to a dilemma - does:
-
-``` d_code
-"10" + 3 + 4
-```
-
+for concatenation. This confusingly leads to a dilemma - does
+`"10" + 3 + 4`
 produce the number
 `17`, the
 string
@@ -1123,18 +1150,21 @@ ArrayElementInitializer:
     AssignExpression : NonVoidInitializer
 ```
 
-An *ArrayInitializer* is a list of array element values enclosed in
-`[ ]`. The
-values can be optionally preceded by an index and a
-`:`. If an
-index is not supplied, it is set to the previous index plus 1, or 0 if
-it is the first value. Any missing elements will be initialized to the
-default value of the element type.
+An *ArrayInitializer* is a list of element initializers enclosed in
+`[ ]`. Each
+element initializer can be optionally preceded by an index expression
+and a `:`. If
+an index is not supplied, it is set to the previous index plus 1, or 0
+if it is the first value. Any missing elements will be initialized to
+the default value of the element type.
 
 ``` d_code
 int[3] a = [ 1:2, 3 ]; // a[0] = 0, a[1] = 2, a[2] = 3
+int[3] b = [0, 2, 3];
+assert(a == b);
 
-assert(a == [0, 2, 3]);
+int[3][] s = [[1, 2, 3], [2:7]]; // nested array initializers
+assert(s == [[1, 2, 3], [0, 0, 7]]);
 ```
 
 This is most handy when the array indices are given by
@@ -1169,18 +1199,24 @@ assert(a == [1, 0, 0, n, 5]);
 ### Static Initialization of Statically Allocated Arrays
 
 All elements of a static array can be initialized to a specific value
-with:
+which implicitly converts to the array element type:
 
 ``` d_code
 int[4] a = 42; // set all elements of a to 42
+int[4][] s = [42, 0]; // set all elements of each static array
 
-assert(a == [42, 42, 42, 42]);
+void main()
+{
+    assert(a == [42, 42, 42, 42]);
+    assert(s == [a, int[4].init]);
+}
 ```
 
 These arrays are statically allocated when they appear in global scope.
-Otherwise, they need to be marked with
-`const` or
-`static`
+Otherwise, they need to be marked with the
+[`static`](../spec/attribute.html#static)
+or
+`__gshared`
 storage classes to make them statically allocated arrays.
 
 #### String Literal Initializers
@@ -1456,14 +1492,14 @@ void array may hold pointers. A void array cannot be
 [filled](#array-setting).
 
 Arrays of any type can be [implicitly
-converted](../spec/type.html#implicit-conversions) to a (tail qualified)
-void array - the compiler inserts the appropriate calculations so that
-the `.length`
-of the resulting array's size is in bytes rather than number of
-elements. Void arrays cannot be converted back to the original type
-without using an [array cast](../spec/expression.html#cast_array), and
-it is an error to convert to an array type whose element size does not
-evenly divide the length of the void array.
+converted](#void-element-conversion) to a (tail qualified) void array -
+the compiler inserts the appropriate calculations so that the
+`.length` of
+the resulting array's size is in bytes rather than number of elements.
+Void arrays cannot be converted back to the original type without using
+an [array cast](../spec/expression.html#cast_array), and it is an error
+to convert to an array type whose element size does not evenly divide
+the length of the void array.
 
 ``` d_code
 void main()
@@ -1529,37 +1565,76 @@ the only remaining references to their targets.
 
 ## Implicit Conversions
 
-A pointer
-`T*` can be
-implicitly converted to one of the following:
-
-- `void*`
-
 A static array
 `T[dim]` can
-be implicitly converted to one of the following
-(`U` is a base
-class of `T`):
+be implicitly converted to a dynamic array
+`T[]`. The
+dynamic array's elements must not be used outside the lifetime of the
+static array. This can be enforced with
+`-preview=dip1000`.
 
-- `T[]`
-- `const(U)[]`
-- `const(U[])`
-- `void[]`
+An array/pointer with a class element type may have [implicit
+conversions](../spec/type.html#class-conversions).
+
+Array literals can be implicitly converted to static array types. See
+[Array Literals](../spec/expression.html#array_literals) for details.
+
+String literals can be implicitly converted to static array types and
+character pointer types. See [String
+Literals](../spec/expression.html#string_literals) for details.
+
+### Void Element Conversion
+
+A pointer
+`T*` can be
+implicitly converted to a [void](../spec/type.html#void) pointer as:
+
+- `void*` if
+  `T` has no
+  type qualifier
+- A pointer to a type-qualified
+  `void` if
+  `T` has
+  [compatible type
+  qualifiers](../spec/const3.html#implicit_qualifier_conversions)
 
 A dynamic array
 `T[]` can be
-implicitly converted to one of the following
-(`U` is a base
-class of `T`):
+implicitly [converted to a void array](#void_arrays) as:
 
-- `const(U)[]`
-- `const(U[])`
 - `void[]`
+  if `T` has
+  no type qualifier
+- A dynamic array of a type-qualified
+  `void` if
+  `T` has
+  [compatible type
+  qualifiers](../spec/const3.html#implicit_qualifier_conversions)
 
-Array literals can also be implicitly converted to static array types.
-See [Array Literals](../spec/expression.html#array_literals) for
-details.
+Similarly, a static array
+`T[dim]` can
+be implicitly converted to a static array with a (compatibly qualified)
+`void` element
+type.
 
-String literals can also be implicitly converted to static array types
-and character pointer types. See [String
-Literals](../spec/expression.html#string_literals) for details.
+``` d_code
+void test()
+{
+    const int* ip;
+    //void* vp = ip; // error
+    const(void)* vp = ip;
+
+    immutable int[] a;
+    //void[] va = a; // error
+    const(void)[] va = a;
+}
+```
+
+**Rationale:** A
+`void[]` can
+copy bytes into its elements. Copying into a void array which aliases
+immutable array elements would violate immutable data without a
+`cast`. A
+`void*`
+cannot be dereferenced directly, however it can be sliced to obtain a
+`void[]`.

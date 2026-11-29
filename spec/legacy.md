@@ -4,14 +4,52 @@ To maintain compatibility with older D code, many legacy features remain
 supported. This page describes each legacy feature that is supported,
 with a suggestion of how to modernize the code.
 
-| **Feature**                                                                           | **Summary**                                                                                                                                                              |
-|---------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [`body` keyword](#body)     | `body` after a contract statement - use `do` instead |
-| `alias` target first syntax | use `alias name = target` instead.                                                                             |
-| Struct/union postblit                                                                 | use a [copy constructor](../spec/struct.html#struct-copy-constructor) instead.                                                                                           |
-| [Aliasing an instance member](#alias-instance-member)                                 | use `typeof(instance).member` instead.                                                                         |
-
 Legacy Features
+
+**Feature**
+
+**Summary**
+
+**[Edition](../spec/editions.html) check**
+
+[`body`
+keyword](#body)
+
+`body` after a
+contract statement - use
+`do` instead
+
+2024
+
+[`alias target name;` syntax](#alias-syntax)
+
+use `alias name = target;` instead
+
+2024
+
+[Aliasing an instance member](#alias-instance-member)
+
+Use
+`typeof(instance).member`
+instead
+
+2024
+
+Escaping
+[`scope`](../spec/attribute.html#scope)
+data
+
+`scope` is
+[enforced](https://github.com/dlang/DIPs/blob/master/DIPs/other/DIP1000.md)
+in `@safe`
+code
+
+2024
+
+Struct/union postblit
+
+use a [copy constructor](../spec/struct.html#struct-copy-constructor)
+instead.
 
 ## `body` keyword
 
@@ -51,6 +89,17 @@ was only used for this single purpose. Since D grammar aims to be
 context free, this common word was reserved, which led to frequent
 trouble for people interfacing with other languages (e.g. javascript) or
 auto-generating code.
+
+## `alias target name;` syntax
+
+From the 2024 edition,
+[*AliasDeclaration*](../spec/declaration.html#AliasDeclaration) only
+supports `alias name = target;` syntax. This is easier to find the symbol identifier,
+particularly when
+`target` is a
+complex symbol. The target first order came from C's
+`typedef`
+syntax.
 
 ## Aliasing an instance member
 

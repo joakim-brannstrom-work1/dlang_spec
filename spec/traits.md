@@ -15,6 +15,7 @@ TraitsExpression:
 TraitsKeyword:
     isAbstractClass
     isArithmetic
+    isOverlapped
     isAssociativeArray
     isFinalClass
     isPOD
@@ -47,10 +48,12 @@ TraitsKeyword:
     hasCopyConstructor
     hasMoveConstructor
     hasPostblit
+    needsDestruction
     identifier
     fullyQualifiedName
     getAliasThis
     getAttributes
+    isBitfield
     getBitfieldOffset
     getBitfieldWidth
     getFunctionAttributes
@@ -80,7 +83,6 @@ TraitsKeyword:
     toType
     initSymbol
     parameters
-    fullyQualifiedName
 
 TraitsArguments:
     TraitsArgument
@@ -95,8 +97,9 @@ TraitsArgument:
 
 ### isArithmetic
 
-If the arguments are all either types that are arithmetic types, or
-expressions that are typed as arithmetic types, then
+If the arguments are all either a type that is an
+[*ArithmeticType*](../spec/type.html#ArithmeticType), or an expression
+that is typed as such, then
 `true` is
 returned. Otherwise,
 `false` is
@@ -112,20 +115,49 @@ import std.stdio;
 void main()
 {
     int i;
-    writeln(__traits(isArithmetic, int));
-    writeln(__traits(isArithmetic, i, i+1, int));
-    writeln(__traits(isArithmetic));
-    writeln(__traits(isArithmetic, int*));
+    static assert(__traits(isArithmetic, int));
+    static assert(__traits(isArithmetic, i, i+1, int));
+    static assert(!__traits(isArithmetic));
+    static assert(!__traits(isArithmetic, int*));
 }
 ```
 
-Prints:
+### isOverlapped
 
-``` console
-true
-true
-false
-false
+Takes one argument, which must be a field of an aggregate type. Returns
+`true` if the
+field's memory is overlapped with other fields (i.e., the field is a
+member of a union, either anonymous or named),
+`false`
+otherwise.
+
+For non-field arguments (types, literals, aggregate types themselves),
+returns
+`false`.
+
+``` d_code
+struct S
+{
+    int a;
+    union
+    {
+        int x;
+        float y;
+    }
+}
+
+static assert(__traits(isOverlapped, S.x));
+static assert(__traits(isOverlapped, S.y));
+static assert(!__traits(isOverlapped, S.a));
+
+union U
+{
+    int x;
+    float y;
+}
+
+static assert(__traits(isOverlapped, U.x));
+static assert(__traits(isOverlapped, U.y));
 ```
 
 ### isFloating
@@ -350,6 +382,15 @@ Works like
 `isAbstractClass`,
 except it's for final classes.
 
+### isCOMClass
+
+Takes one argument. If that argument is a symbol that refers to a [class
+declaration](../spec/class.html#ClassDeclaration) which is a
+[COM](../spec/interface.html#com-interfaces) class then
+`true` is
+returned, otherwise
+`false`.
+
 ### isCopyable
 
 Takes one argument. If that argument is a copyable type then
@@ -547,6 +588,27 @@ void main()
 }
 ```
 
+### needsDestruction
+
+The result is
+`true` if T is
+a value type needing elaborate destruction. This includes structs with
+explicit
+`~this()`
+destructors and/or compiler-generated destructors (caused by fields
+needing destruction), static arrays thereof, and enums with such base
+types.
+
+``` d_code
+class C { ~this(); }
+struct S { ~this(); }
+
+static assert(!__traits(needsDestruction, C));
+static assert(__traits(needsDestruction, S));
+static assert(!__traits(needsDestruction, S[0]));
+static assert(__traits(needsDestruction, S[1]));
+```
+
 ### getAliasThis
 
 Takes one argument, a type. If the type has
@@ -574,8 +636,8 @@ pragma(msg, __traits(getAliasThis, int));
 Prints:
 
 ``` console
-tuple("var")
-tuple()
+AliasSeq!("var")
+AliasSeq!()
 ```
 
 ### getPointerBitmap
@@ -748,36 +810,6 @@ void main()
 ```
 
 ## Function Traits
-
-### isDisabled
-
-Takes one argument and returns
-`true` if it's
-a function declaration marked with
-`@disable`.
-
-``` d_code
-struct Foo
-{
-    @disable void foo();
-    void bar(){}
-}
-
-static assert(__traits(isDisabled, Foo.foo));
-static assert(!__traits(isDisabled, Foo.bar));
-```
-
-For any other declaration, even if
-`@disable` is
-a syntactically valid attribute,
-`false` is
-returned because the annotation has no effect.
-
-``` d_code
-@disable struct Bar{}
-
-static assert(!__traits(isDisabled, Bar));
-```
 
 ### getVirtualIndex
 
@@ -976,8 +1008,8 @@ calling convention in use, which is often complex.
 
 Takes one argument which must either be a function symbol, or a type
 that is a function, delegate or a function pointer. It returns a string
-identifying the kind of [variadic arguments](function.html#variadic)
-that are supported.
+identifying the kind of [variadic
+arguments](../spec/function.html#variadic) that are supported.
 
 | **result**                                                             | **kind**                   | **access**                                                                                                                                       | **example**                                                                               |
 |------------------------------------------------------------------------|----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
@@ -1061,8 +1093,8 @@ pragma(msg, __traits(getFunctionAttributes, S.test));
 Prints:
 
 ``` console
-tuple("pure", "nothrow", "@system")
-tuple("const", "@system")
+AliasSeq!("pure", "nothrow", "@system")
+AliasSeq!("const", "@system")
 ```
 
 Note that some attributes can be inferred. For example:
@@ -1074,18 +1106,47 @@ pragma(msg, __traits(getFunctionAttributes, (int x) @trusted { return x * 2; }))
 Prints:
 
 ``` console
-tuple("pure", "nothrow", "@nogc", "@trusted")
+AliasSeq!("pure", "nothrow", "@nogc", "@trusted")
+```
+
+## Variable Traits
+
+### isRef
+
+Takes one argument. If that argument is a variable/parameter declaration
+which has the
+[`ref` storage
+class](../spec/declaration.html#ref-storage),
+`true` is
+returned, otherwise
+`false`.
+
+``` d_code
+void foo(ref int x, int y)
+{
+    static assert(__traits(isRef, x));
+    static assert(!__traits(isRef, y));
+
+    int i;
+    ref j = i;
+    static assert(!__traits(isRef, i));
+    static assert(__traits(isRef, j));
+}
+
+ref int get();
+// get returns by reference, but it's not a ref itself
+static assert(!__traits(isRef, get));
 ```
 
 ## Function Parameter Traits
 
-### isRef, isOut, isLazy
+### isOut, isLazy
 
-Takes one argument. If that argument is a declaration,
+Takes one argument. If that argument is a declaration which is
+`out` or
+`lazy`,
 `true` is
-returned if it is `ref`,
-`out`, or
-`lazy`, otherwise
+returned, otherwise
 `false`.
 
 ``` d_code
@@ -1220,16 +1281,24 @@ void foreachExample(C c, int x)
 
 ### fullyQualifiedName
 
-Gets the fully qualified name of a type or symbol.
+Gets the fully qualified name of a type or symbol. Takes one argument,
+which can be a type, expression, or symbol, and returns a string. If the
+argument is an expression
+`e` which is
+not a symbol, the result will be the same as for an argument
+`typeof(e)`.
 
 ``` d_code
-module myModule;
+module plugh;
+
+static assert(__traits(fullyQualifiedName, int) == "int"); // type
+static assert(__traits(fullyQualifiedName, new Object) == "object.Object"); // expression
 
 int i;
-static assert(__traits(fullyQualifiedName, i) == "myModule.i");
+static assert(__traits(fullyQualifiedName, i) == "plugh.i"); // symbol
 
 struct MyStruct {}
-static assert(__traits(fullyQualifiedName, const MyStruct[]) == "const(myModule.MyStruct[])");
+static assert(__traits(fullyQualifiedName, const MyStruct[]) == "const(plugh.MyStruct[])"); // type
 ```
 
 ### isNested
@@ -1241,7 +1310,7 @@ otherwise it returns
 `false`.
 Nested types can be [classes](../spec/class.html#nested),
 [structs](../spec/struct.html#nested), and
-[functions](../spec/function.html#variadicnested).
+[functions](../spec/function.html#nested).
 
 ### isFuture
 
@@ -1260,7 +1329,7 @@ keyword.
 Takes one argument. It returns
 `true` if the
 argument is a symbol marked with the
-`deprecated`
+[`deprecated`](../spec/attribute.html#deprecated)
 keyword, otherwise
 `false`.
 
@@ -1279,6 +1348,39 @@ struct A
 static assert(__traits(isDeprecated, i));
 static assert(!__traits(isDeprecated, A.foo));
 static assert(__traits(isDeprecated, A.bar));
+```
+
+### isDisabled
+
+Takes one argument and returns
+`true` if it's
+a function, variable, manifest constant or enum member declaration
+marked with
+[`@disable`](../spec/attribute.html#disable).
+
+``` d_code
+struct Foo
+{
+    @disable int i;
+    @disable void foo();
+    void bar(){}
+}
+
+static assert(__traits(isDisabled, Foo.i));
+static assert(__traits(isDisabled, Foo.foo));
+static assert(!__traits(isDisabled, Foo.bar));
+```
+
+For any other declaration, even if
+`@disable` is
+a syntactically valid attribute,
+`false` is
+returned because the annotation has no effect.
+
+``` d_code
+@disable struct Bar{}
+
+static assert(!__traits(isDisabled, Bar));
 ```
 
 ### isTemplate
@@ -1335,14 +1437,6 @@ static assert(__traits(isPackage, std.algorithm));
 static assert(!__traits(isPackage, std.algorithm.sorting));
 ```
 
-### isCOMClass
-
-Takes one argument. If that argument is a symbol that refers to a [class
-declaration](../spec/class.html#ClassDeclaration) and is a COM class
-then `true` is
-retuned, otherwise
-`false`.
-
 ### hasMember
 
 The first argument is a type that has members, or is an expression of a
@@ -1386,11 +1480,8 @@ static assert(__traits(identifier, var) == "var");
 ### getAttributes
 
 Takes one argument, a symbol. Returns a sequence of all attached
-user-defined attributes. If no UDAs exist it will return an empty
-sequence
-
-For more information, see: [User-Defined
-Attributes](../spec/attribute.html#uda)
+[user-defined attributes](../spec/attribute.html#uda). If no UDAs exist
+it will return an empty sequence.
 
 ``` d_code
 @(3) int a;
@@ -1407,29 +1498,46 @@ pragma(msg, __traits(getAttributes, c));
 Prints:
 
 ``` console
-tuple(3)
-tuple("string", 7)
-tuple((Foo))
+AliasSeq!(3)
+AliasSeq!("string", 7)
+AliasSeq!((Foo))
 ```
 
-### getBitfieldOffset
+### isBitfield
 
-Takes one argument, a qualified name that resolve to a field in a struct
-or class.
-
-If the field is a bitfield, it returns as a
-`uint` the bit
-number of the least significant bit in the field. The rightmost bit is
-at offset 0, the leftmost bit is at offset 31 (for 32 bit int fields).
-
-If the field is a not bitfield, it returns as a
-`uint` the
-number 0.
+Takes one argument, a qualified symbol that resolves to a field in a
+struct or class. The result is
+`true` if the
+symbol is a [bitfield](../spec/struct.html#bitfields).
 
 ``` d_code
 struct S
 {
-    int a,b;
+    int a;
+    int b:2, c:6;
+}
+
+static assert(!__traits(isBitfield, S.a));
+static assert(__traits(isBitfield, S.b));
+static assert(__traits(isBitfield, S.c));
+```
+
+### getBitfieldOffset
+
+Takes one argument, a qualified symbol that resolves to a field in a
+struct or class. The result is a
+`uint`.
+
+If the field is a bitfield, it returns the bit number of the least
+significant bit in the field. The rightmost bit is at offset 0, the
+leftmost bit is at offset 31 (for 32 bit int fields).
+
+If the field is not a bitfield, it returns the number 0.
+
+``` d_code
+struct S
+{
+    int a, b;
     int :2, c:3;
 }
 
@@ -1439,20 +1547,20 @@ static assert(__traits(getBitfieldOffset, S.c) == 2);
 
 ### getBitfieldWidth
 
-Takes one argument, a qualified name that resolve to a field in a struct
-or class.
+Takes one argument, a qualified symbol that resolves to a field in a
+struct or class. The result is a
+`uint`.
 
-If the field is a bitfield, it returns as a
-`uint` the
-width of the bit field as a number of bits.
+If the field is a bitfield, it returns the width of the bit field as a
+number of bits.
 
-If the field is a not bitfield, it returns the number of bits in the
+If the field is not a bitfield, it returns the number of bits in the
 type.
 
 ``` d_code
 struct S
 {
-    int a,b;
+    int a, b;
     int :2, c:3;
 }
 
@@ -1465,8 +1573,8 @@ static assert(__traits(getBitfieldWidth, S.c) == 3);
 Takes one argument, which is a declaration symbol, or the type of a
 function, delegate, pointer to function, struct, class, or interface.
 Returns a string representing the
-[LinkageAttribute](attribute.html#LinkageAttribute) of the declaration.
-The string is one of:
+[*LinkageAttribute*](../spec/attribute.html#LinkageAttribute) of the
+declaration. The string is one of:
 
 - `"D"`
 - `"C"`
@@ -1598,11 +1706,12 @@ The argument is a symbol. The result is a *ValueSeq* of strings,
 possibly empty, that correspond to the namespaces the symbol resides in.
 
 ``` d_code
-extern(C++, "ns")
-struct Foo {}
+extern(C++, "ns") struct Foo {}
 struct Bar {}
 extern(C++, __traits(getCppNamespaces, Foo)) struct Baz {}
+
 static assert(__traits(getCppNamespaces, Foo) ==  __traits(getCppNamespaces, Baz));
+
 void main()
 {
     static assert(__traits(getCppNamespaces, Foo)[0] == "ns");
@@ -1642,44 +1751,6 @@ Prints:
 ``` console
 export
 public
-```
-
-### fullyQualifiedName
-
-Takes one argument, which can be a type, expression, or symbol, and
-returns a string.
-
-- A `type`
-  returns a string representing the type.
-- A
-  `expression`
-  returns a string representing the type of the expression.
-- A `symbol`
-  returns a string representing the fully qualified name of the symbol.
-
-``` d_code
-module plugh;
-import std.stdio;
-
-void main()
-{
-    auto s = __traits(fullyQualifiedName, int);
-    writeln(s);
-
-    auto t = __traits(fullyQualifiedName, 1.0);
-    writeln(t);
-
-    auto u = __traits(fullyQualifiedName, t);
-    writeln(u);
-}
-```
-
-Prints:
-
-``` console
-int
-double
-plugh.main.t
 ```
 
 ### getProtection

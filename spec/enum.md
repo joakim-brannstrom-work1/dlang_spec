@@ -360,17 +360,19 @@ enum
 }
 ```
 
-## Single Member Anonymous Enum
+### Single Member Syntax
 
 If there is only one member of an anonymous enum, the
 `{ }` can be
-omitted. Gramatically speaking, this is an
-[*AutoDeclaration*](../spec/declaration.html#AutoDeclaration).
+omitted. Gramatically, this is a form of
+[*VarDeclarations*](../spec/declaration.html#VarDeclarations).
 
 ``` d_code
 enum i = 4;      // i is 4 of type int
 enum long l = 3; // l is 3 of type long
 ```
+
+This is also known as a *manifest constant*.
 
 ## Manifest Constants
 

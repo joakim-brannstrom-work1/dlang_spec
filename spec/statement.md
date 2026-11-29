@@ -235,22 +235,42 @@ ElseStatement:
 
 If there is a declared *Identifier* variable, [it is
 evaluated](#condition-variables). Otherwise, *Expression* is evaluated.
-The result is converted to a boolean.
-
-If the boolean is
+The result is converted to a boolean. If the boolean is
 `true`, the
-*ThenStatement* is transferred to, otherwise the *ElseStatement* is
-transferred to.
+*ThenStatement* is executed, otherwise the *ElseStatement* is executed.
 
 The *ElseStatement* is associated with the innermost
 `if` statement
-which does not already have an associated *ElseStatement*.
+which does not already have an associated *ElseStatement*. From 2.112,
+it is an error to use
+`else` when
+there is an unmatched
+`else` clause
+from an earlier *IfStatement*:
+
+``` d_code
+bool b;
+int c;
+
+if (b)
+    if (c)
+        return;
+else // Error: else is dangling, add { } after condition
+    c++;
+```
+
+Instead, use a [*BlockStatement*](#BlockStatement) to contain the second
+*IfStatement*.
+
+**Rationale:** It can be ambiguous as to which *IfStatement* a dangling
+`else` relates
+to. Making bug-prone syntax illegal reduces the potential for bugs.
 
 ### Boolean Conversion
 
 The following type instances are supported in a condition:
 
-- [Fundamental types](../spec/type.html#FundamentalType) are
+- [Arithmetic types](../spec/type.html#ArithmeticType) are
   `true` when
   non-zero
 - Pointers are
@@ -281,8 +301,8 @@ can be bug-prone. This may be disallowed in a future edition.
 
 ### Condition Variables
 
-When an *Identifier* form of *IfCondition* is used, a variable is
-declared with that name and initialized to the value of the
+When an *Identifier* form of [*IfCondition*](#IfCondition) is used, a
+variable is declared with that name and initialized to the value of the
 *Expression*.
 
 - If both
@@ -501,6 +521,7 @@ ForeachType:
     ForeachTypeAttributesopt BasicType Declarator
     ForeachTypeAttributesopt Identifier
     ForeachTypeAttributesopt alias Identifier
+    ForeachTypeAttributesopt ForeachTuplePattern
 
 ForeachTypeAttributes:
     ForeachTypeAttribute
@@ -782,6 +803,9 @@ The delegate return value determines whether to interrupt iteration:
   value.
 - If the result is 0, then iteration should continue. If there are no
   more elements to iterate, apply must return 0.
+
+**Undefined Behavior:** Returning a nonzero value that is not the result
+of calling the delegate.
 
 The result of calling the delegate will be nonzero if the
 *ForeachStatement* body executes a matching
@@ -1312,6 +1336,132 @@ aa = null; // OK
 `foreach` is
 still `@safe`.
 
+### Unpacking Foreach Variables
+
+Similarly to [unpacking variable
+declarations](../spec/declaration.html#unpacking-declarations),
+[*AggregateForeach*](#AggregateForeach) supports unpacking *ForeachType*
+declarations. The
+`auto` storage
+class is implied for a tuple pattern unless overridden.
+
+``` bnf
+ForeachTuplePattern:
+    ( ForeachTupleComponents )
+
+ForeachTupleComponents:
+    ForeachTupleComponent ,
+    ForeachTupleComponent , ForeachTupleComponent
+    ForeachTupleComponent , ForeachTupleComponents
+
+ForeachTupleComponent:
+    ForeachTypeAttributesopt Identifier
+    ForeachTypeAttributesopt BasicType TypeSuffixesopt Identifier
+    ForeachTypeAttributesopt ForeachTuplePattern
+```
+
+The following
+`foreach`
+statements are equivalent:
+
+``` d_code
+import std.typecons : tuple;
+
+auto arr = [tuple(1, "2"), tuple(3, "4"), tuple(5, "6")];
+
+foreach ((x, y); arr)
+{
+    writeln(x, " ", y); // "1 2\n3 4\n5 6\n"
+}
+
+foreach ((int x, string y); arr)
+{
+    writeln(x, " ", y);// "1 2\n3 4\n5 6\n"
+}
+```
+
+An index variable can be declared alongside an unpacked element variable
+(when the [*ForeachAggregate*](#ForeachAggregate) supports it):
+
+``` d_code
+import std.typecons : tuple;
+
+auto arr = [tuple(1, 2), tuple(3, 4)];
+// declare index for array & unpack tuple elements
+foreach (i, (x, y); arr)
+{
+    assert(x == 2 * i + 1);
+    assert(y == 2 * i + 2);
+}
+```
+
+Nested tuples can be unpacked. Below,
+[`enumerate`](../phobos/std_range.html#.enumerate)
+returns a range of element type
+`Tuple!(size_t, Tuple!(int, int))`. The outer tuple is [implicitly
+unwrapped](#front-seq):
+
+``` d_code
+import std.range : enumerate;
+import std.typecons : tuple;
+
+auto arr = [tuple(1, 2), tuple(3, 4)];
+// unpack a range of nested tuples
+foreach (i, (j, k); enumerate(arr))
+{
+    writeln(i," ",j," ",k); // "0 1 2\n1 3 4\n"
+}
+```
+
+The index variable can also be unpacked:
+
+``` d_code
+import std.typecons : tuple;
+
+auto aa = [tuple(1, 2): "hi", tuple(3, 4): "bye"];
+// unpack AA tuple keys
+foreach ((a, b), s; aa)
+{
+    writeln(a, b, s); // "12hi\n34bye\n"
+}
+```
+
+Normal [*ForeachTypeAttribute*](#ForeachTypeAttribute) storage classes
+are supported, and they can apply to tuple component variables:
+
+``` d_code
+import std.typecons : tuple;
+
+auto arr = [tuple(1, 2), tuple(3, 4)];
+foreach ((ref x, y); arr)
+{
+    x = 2 * y;
+}
+assert(arr == [tuple(4, 2), tuple(8, 4)]);
+
+foreach (const (x, y); arr)
+{
+    static assert(is(typeof(x) == const(int)));
+    static assert(is(typeof(y) == const(int)));
+    assert(x == 2 * y);
+}
+```
+
+Unpacking can be used with
+[*StaticForeach*](../spec/version.html#StaticForeach):
+
+``` d_code
+import std.typecons : tuple;
+
+static foreach ((a, b); [tuple(1, 2), tuple(3, 4)])
+{
+    pragma(msg, a, b); // "12\n34\n"
+}
+```
+
+Unpacking can also be used with
+[`opApply`](#op-apply).
+
 ### Foreach Range Statement
 
 A foreach range statement loops over the specified range.
@@ -1374,8 +1524,8 @@ foo0123456789
 
 ## Switch Statement
 
-A switch statement goes to one of a collection of case statements
-depending on the value of the switch expression.
+A switch statement transfers execution to one of a collection of case
+statements depending on the value of the switch expression.
 
 ``` bnf
 SwitchStatement:
@@ -1400,23 +1550,22 @@ StatementNoCaseNoDefault:
     ScopeBlockStatement
 ```
 
-The *Expression* from the *IfCondition* is evaluated. If the type of the
-*Expression* is an
-`enum`, it is
-(recursively) converted to its
-[*EnumBaseType*](../spec/enum.html#EnumBaseType). Then, if the type is
-an integral, the *Expression* undergoes [Integer
-Promotions](../spec/type.html#integer-promotions). Then, the type of the
-*Expression* must be either an integral or a static or dynamic array of
-`char`,
-`wchar`, or
-`dchar`.
+The *Expression* from the *IfCondition* is evaluated.
 
-If an *Identifier*
-`=` prefix is
-provided, a variable is declared with that name, initialized to the
-value and type of the *Expression*. Its scope extends from when it is
-initialized to the end of the *ScopeStatement*.
+- If the type of the *Expression* is an
+  `enum`, it
+  is (recursively) converted to its
+  [*EnumBaseType*](../spec/enum.html#EnumBaseType).
+- Then, if the type is an integral, the *Expression* undergoes [Integer
+  Promotions](../spec/type.html#integer-promotions).
+- Then, the type of the *Expression* must be either an integral [or a
+  string](#string-switch).
+
+If an
+*`Identifier`*` ```=``
+prefix is provided, a variable is declared with that name, initialized
+to the value and type of the *Expression*. Its scope extends from when
+it is initialized to the end of the *ScopeStatement*.
 
 If *TypeCtors* and/or a specific type is provided for *Identifier*,
 those are used for the variable declaration which is initialized by an
@@ -1425,22 +1574,6 @@ implicit conversion from the value of the *Expression*.
 The resulting value is compared against each of the case expressions. If
 there is a match, the corresponding case statement is transferred to.
 
-The case expressions in *ArgumentList* are a comma separated list of
-expressions. Each expression must evaluate to a compile-time value or
-array, or a runtime initialized const or immutable variable of integral
-type. Each expression must be implicitly convertible to the type of the
-switch *Expression*.
-
-Compile-time case values must all be distinct. Const or immutable
-runtime variables must all have different names. If two case expressions
-share a value, the first case statement with that value gets control.
-
-The [*ScopeStatementList*](#ScopeStatementList) introduces a new scope.
-
-A matching
-`break`
-statement will exit the switch *BlockStatement*.
-
 A switch statement must have exactly one *DefaultStatement*. If none of
 the case expressions match, control is transferred to the default
 statement.
@@ -1448,6 +1581,26 @@ statement.
 **Rationale:** This makes it clear that all possible cases are
 intentionally handled. See also:
 [`final switch`](#final-switch-statement).
+
+### Case and Default Statements
+
+A [*CaseStatement*](#CaseStatement)'s *ArgumentList* is a comma
+separated list of expressions. Each expression must evaluate to a
+compile-time value or array, or a runtime initialized const or immutable
+variable of integral type. Each expression must be implicitly
+convertible to the type of the switch *Expression*.
+
+Compile-time case values must all be distinct.
+
+Const or immutable runtime case variables must all have different names.
+If two case expressions share a value, the first case statement with
+that value gets control.
+
+The [*ScopeStatementList*](#ScopeStatementList) introduces a new scope.
+
+A matching
+`break`
+statement will exit the switch's *ScopeStatement*.
 
 ``` d_code
 foreach (i; 2 .. 10)
@@ -1591,40 +1744,58 @@ statement.
 
 ### String Switch
 
-Strings can be used in switch expressions. For example:
+Strings can be used in a switch expression. Static or dynamic arrays of
+`char`,
+`wchar` or
+`dchar` are
+supported. For example:
 
 ``` d_code
-string name;
-...
+string name = "fred";
+
 switch (name)
 {
-    case "fred":
-    case "sally":
-        ...
+    case "fred", "sally":
+        writeln("Hi ", name);
+        break;
+    default:
+        writeln("Not recognized");
 }
 ```
 
-For applications like command line switch processing, this can lead to
-much more straightforward code, being clearer and less error prone.
-`char`,
-`wchar` and
-`dchar`
-strings are allowed.
+**Rationale:** For applications like command-line switch processing,
+this can lead to much more straightforward code, being clearer and less
+error prone.
 
 ## Final Switch Statement
 
 ``` bnf
 FinalSwitchStatement:
-    final switch ( IfCondition ) ScopeStatement
+    final SwitchStatement
 ```
 
 A final switch statement is just like a switch statement, except that:
 
 - No [*DefaultStatement*](#DefaultStatement) is allowed.
 - No [*CaseRangeStatement*](#CaseRangeStatement)s are allowed.
-- If the switch *Expression* is of enum type, all the enum members must
-  appear in the [*CaseStatement*](#CaseStatement)s.
+- If the [*IfCondition*](#IfCondition)'s *Expression* is of enum type,
+  all the enum members must appear in the
+  [*CaseStatement*](#CaseStatement)s.
 - The case expressions cannot evaluate to a run time initialized value.
+
+``` d_code
+enum E { unknown, yes, no }
+E e;
+
+with (E) final switch (e)
+{
+    case unknown:
+        writeln("need answer");
+        break;
+    case yes, no:
+        writeln("got answer");
+}
+```
 
 **Implementation Defined:** If the *Expression* value does not match any
 of the *CaseRangeStatements*, whether that is diagnosed at compile time
@@ -1840,18 +2011,17 @@ L1:
 ```
 
 The second form,
-`goto default;`, transfers to the innermost
-[*DefaultStatement*](#DefaultStatement) of an enclosing
-[*SwitchStatement*](#SwitchStatement).
+``goto default```;`,
+transfers to the innermost [*DefaultStatement*](#DefaultStatement) of an
+enclosing [*SwitchStatement*](#SwitchStatement).
 
 The third form,
-`goto case;`,
+``goto case```;`,
 transfers to the next [*CaseStatement*](#CaseStatement) of the innermost
 enclosing [*SwitchStatement*](#SwitchStatement).
 
 The fourth form,
-`goto case`
-*Expression*`;`,
+``goto case``` `*`Expression`*`;`,
 transfers to the [*CaseStatement*](#CaseStatement) of the innermost
 enclosing [*SwitchStatement*](#SwitchStatement) with a matching
 *Expression*.
@@ -1876,8 +2046,10 @@ switch (x)
 }
 ```
 
-Any intervening finally clauses are executed, along with releasing any
-intervening synchronization mutexes.
+Any intervening
+`finally`
+clauses are executed, along with releasing any intervening
+synchronization mutexes.
 
 It is illegal for a *GotoStatement* to be used to skip initializations
 within its containing scope.
@@ -1886,7 +2058,7 @@ within its containing scope.
 or a labelled
 [*BreakStatement*](#BreakStatement)/[*ContinueStatement*](#ContinueStatement)
 rather than the
-*``goto``` Identifier;`*
+``goto``` `*`Identifier`*`;`
 form.
 
 ## With Statement
@@ -1896,20 +2068,16 @@ statement is a way to simplify repeated references to the same object.
 
 ``` bnf
 WithStatement:
-    with ( Expression ) ScopeStatement
+    with ( IfCondition ) ScopeStatement
     with ( Symbol ) ScopeStatement
-    with ( TemplateInstance ) ScopeStatement
 ```
 
-where *Expression* evaluates to one of:
+For the *IfCondition* form, *Expression* must be a [user-defined
+type](../spec/type.html#user-defined-types) instance, or a pointer to a
+user-defined type instance.
 
-- a class reference
-- a struct instance
-- an enum instance
-- a pointer to one of the above
-
-Within the with body the referenced object is searched first for
-identifier symbols.
+Within the *ScopeStatement* the referenced expression/symbol is searched
+first for identifier symbols.
 
 ``` d_code
 enum E { A, B }
@@ -1930,11 +2098,11 @@ void test(E e)
 Below, if
 `ident` is a
 member of the type of
-`expression`,
-the *WithStatement*:
+`expr`, the
+*WithStatement*:
 
 ``` d_code
-with (expression)
+with (expr)
 {
     ...
     ident;
@@ -1944,21 +2112,22 @@ with (expression)
 is semantically equivalent to:
 
 ``` d_code
-(auto ref tmp)
 {
+    auto ref tmp = expr;
     ...
     tmp.ident;
-}(expression);
+}
 ```
 
 Note that *Expression* only gets evaluated once and is not copied. The
-with statement does not change what
+`with`
+statement does not change what
 `this` or
 `super` refer
 to.
 
-For *Symbol* which is a scope or *TemplateInstance*, the corresponding
-scope is searched when looking up symbols. For example:
+For a *Symbol* argument, the corresponding scope is searched when
+looking up symbols. For example:
 
 ``` d_code
 struct Foo
@@ -1975,7 +2144,8 @@ with (Foo)
 
 Use of `with`
 object symbols that shadow local symbols with the same identifier are
-not allowed. This is to reduce the risk of inadvertent breakage of with
+not allowed. This is to reduce the risk of inadvertent breakage of
+`with`
 statements when new members are added to the object declaration.
 
 ``` d_code
@@ -2122,7 +2292,7 @@ behavior will be as expected: The mutex will be locked and unlocked as
 many times as there is recursion.
 
 See also [synchronized
-classes](../spec/class.html#synchronized-classes).
+methods](../spec/class.html#synchronized-methods).
 
 ## Try Statement
 
